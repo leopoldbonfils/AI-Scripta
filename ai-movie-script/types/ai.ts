@@ -1,52 +1,108 @@
 /**
- * AI Generation & Conversation Domain Types
+ * AI types for the six-step workflow.
+ *
+ * Every AI result is a proposal (status COMPLETED) that the user reviews:
+ * accept (optionally edited) -> ACCEPTED, reject -> REJECTED.
  */
-
 import { PaginationParams } from "./api";
 
-export type GenerationStatus =
-	| "PENDING"
-	| "COMPLETED"
-	| "FAILED"
-	| "ACCEPTED"
-	| "REJECTED";
+export type GenerationStatus = "PENDING" | "COMPLETED" | "FAILED" | "ACCEPTED" | "REJECTED";
 
-export interface AIGeneration {
-	id: string; // UUID
+export type GenerationType =
+	| "IDEA_DEVELOPMENT"
+	| "STORY_DEVELOPMENT"
+	| "CHARACTER_GENERATION"
+	| "OUTLINE_GENERATION"
+	| "SCENE_GENERATION"
+	| "SCENE_IMPROVEMENT";
+
+export interface AIGeneration<TOutput = unknown> {
+	id: string;
 	userId: string;
 	movieId: string | null;
-	generationType: string;
+	generationType: GenerationType | string;
 	input: string;
 	output: string | null;
 	status: GenerationStatus;
-	promptTokens: number | null;
-	completionTokens: number | null;
-	totalTokens: number | null;
-	estimatedCost: number | null;
-	durationMs: number | null;
 	errorMessage: string | null;
 	createdAt: string;
-	parsedOutput?: any;
-	appliedData?: any;
+	parsedOutput?: TOutput;
 }
 
-export interface AIConversation {
-	id: string; // UUID
-	userId: string;
-	movieId: string | null;
-	message: string;
-	response: string;
-	action: string | null;
+/** An unreviewed AI result (from GET /ai/movies/:movieId/pending). */
+export interface PendingProposal<TOutput = unknown> {
+	id: string;
+	generationType: GenerationType | string;
 	createdAt: string;
+	parsedOutput: TOutput;
+	parsedInput: unknown;
+}
+
+export interface IdeaProposal {
+	titles: string[];
+	logline: string;
+	coreConcept: string;
+	storylineDirection: string;
+	genreAlignment?: string;
+	estimatedToneAndPacing?: string;
+}
+
+export interface StoryProposal {
+	logline: string;
+	shortSynopsis: string;
+	fullSynopsis: string;
+	beginning: string;
+	middle: string;
+	ending: string;
+	majorDramaticQuestion?: string;
+	centralTheme: string;
+	setting: string;
+}
+
+export interface CharacterProposalItem {
+	name: string;
+	age?: string | null;
+	role?: string | null;
+	personality?: string | null;
+	background?: string | null;
+	goals?: string | null;
+	fears?: string | null;
+	characterArc?: string | null;
+	description?: string | null;
+}
+
+export interface CharactersProposal {
+	characters: CharacterProposalItem[];
+}
+
+export interface OutlineProposalScene {
+	sceneNumber: number;
+	title: string;
+	location?: string;
+	timeOfDay?: string;
+	description?: string;
+	characters?: string[];
+}
+
+export interface OutlineProposal {
+	acts: Array<{ actNumber: number; title: string; description?: string; scenes: OutlineProposalScene[] }>;
+}
+
+export interface SceneProposal {
+	sceneId: string;
+	sceneNumber: number;
+	title: string;
+	content: string;
+	/** Present for improvements: the text that was improved. */
+	originalContent?: string;
+	action?: SceneImprovementAction;
 }
 
 export interface GenerateIdeaInput {
 	idea: string;
-	movieId?: string;
 	genre?: string;
 	tone?: string;
 	language?: string;
-	targetAudience?: string;
 	preferences?: string;
 }
 
@@ -58,12 +114,10 @@ export interface GenerateStoryInput {
 
 export interface GenerateCharactersInput {
 	count?: number;
-	roles?: string[];
 	specificRequirements?: string;
 }
 
 export interface GenerateOutlineInput {
-	structure?: "THREE_ACT" | "FOUR_ACT" | "FIVE_ACT";
 	preferences?: string;
 }
 
@@ -72,36 +126,32 @@ export interface GenerateSceneInput {
 	instructions?: string;
 }
 
-export type SceneImprovementAction =
-	| "REWRITE"
-	| "IMPROVE_DIALOGUE"
-	| "EXPAND"
-	| "SHORTEN"
-	| "IMPROVE_PACING"
-	| "STRENGTHEN_EMOTION"
-	| "CHARACTER_VOICE"
-	| "FIX_CONTINUITY";
+/** The five "Improve with AI" options. */
+export type SceneImprovementAction = "REWRITE" | "IMPROVE_DIALOGUE" | "EXPAND" | "SHORTEN" | "POLISH";
 
 export interface ImproveSceneInput {
-	sceneId?: string;
+	sceneId: string;
 	sceneContent?: string;
 	action: SceneImprovementAction;
 	instructions?: string;
-	targetCharacter?: string;
 }
 
 export interface ApplyGenerationInput {
 	editedOutput?: unknown;
+	/** Must be true when accepting would replace content the user already has. */
+	confirmOverwrite?: boolean;
 }
 
 export interface ApplyGenerationResult {
-	id: string;
+	generationId: string;
+	generationType: string;
 	status: GenerationStatus;
-	appliedData?: any;
+	appliedData?: unknown;
+	summary?: { created?: number; skippedDuplicates?: string[]; scenes?: number; backedUpWrittenScenes?: number };
 }
 
 export interface RejectGenerationResult {
-	id: string;
+	generationId: string;
 	status: GenerationStatus;
 }
 
@@ -112,9 +162,29 @@ export interface ListGenerationsParams extends PaginationParams {
 }
 
 export interface AIQuota {
-	totalLimit: number;
-	usedToday: number;
-	remainingToday: number;
 	tier: string;
+	limit: number;
+	usedToday: number;
+	remaining: number;
+	canGenerate: boolean;
+	resetAt: string;
 }
 
+export type ScreenplayJobStatus = "QUEUED" | "RUNNING" | "PAUSED" | "COMPLETED" | "FAILED" | "CANCELLED";
+
+/** "Write entire screenplay" progress. */
+export interface ScreenplayWritingJob {
+	id: string;
+	movieId: string;
+	status: ScreenplayJobStatus;
+	progressPercent: number;
+	currentStage: string;
+	currentSceneNumber: number | null;
+	totalScenes: number;
+	completedScenes: number;
+	failedScenes: number;
+	lastError: string | null;
+	startedAt: string | null;
+	completedAt: string | null;
+	updatedAt: string;
+}

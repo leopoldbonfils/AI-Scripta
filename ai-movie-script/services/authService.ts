@@ -3,12 +3,11 @@
  */
 
 import { api } from "../lib/api";
-import { API_ENDPOINTS } from "../lib/constants";
+import { API_ENDPOINTS, CSRF_HEADER } from "../lib/constants";
 import { authTokens } from "../lib/auth";
 import {
 	User,
 	AuthResponse,
-	AuthTokens,
 	RegisterInput,
 	LoginInput,
 } from "../types/user";
@@ -51,27 +50,14 @@ export class AuthService {
 	}
 
 	/**
-	 * Manually refresh tokens using the current in-memory refresh token
+	 * Restore a session from the httpOnly refresh cookie (used after a page reload).
+	 * Returns the user profile, or null when there is no valid session.
 	 */
-	public async refresh(): Promise<AuthTokens | null> {
-		const currentRefresh = authTokens.getRefreshToken();
-		if (!currentRefresh) {
-			authTokens.clearTokens();
-			return null;
-		}
-
+	public async restoreSession(): Promise<User | null> {
+		const accessToken = await api.refreshAccessToken();
+		if (!accessToken) return null;
 		try {
-			const tokens = await api.post<AuthTokens>(
-				API_ENDPOINTS.AUTH.REFRESH,
-				{ refreshToken: currentRefresh },
-				{ skipAuth: true }
-			);
-
-			if (tokens?.accessToken) {
-				authTokens.setTokens(tokens);
-				return tokens;
-			}
-			return null;
+			return await this.getMe();
 		} catch {
 			authTokens.clearTokens();
 			return null;
@@ -79,18 +65,16 @@ export class AuthService {
 	}
 
 	/**
-	 * Log out the current user session
+	 * Log out: revokes the refresh cookie server-side and clears in-memory state.
 	 */
 	public async logout(): Promise<void> {
-		const currentRefresh = authTokens.getRefreshToken();
 		try {
-			if (currentRefresh) {
-				await api.post<null>(
-					API_ENDPOINTS.AUTH.LOGOUT,
-					{ refreshToken: currentRefresh },
-					{ skipAuth: true }
-				);
-			}
+			await api.post<null>(API_ENDPOINTS.AUTH.LOGOUT, undefined, {
+				skipAuth: true,
+				headers: { [CSRF_HEADER.name]: CSRF_HEADER.value },
+			});
+		} catch {
+			// Even if the server call fails, clear local state.
 		} finally {
 			authTokens.clearTokens();
 		}

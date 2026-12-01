@@ -138,7 +138,7 @@ describe("Phase 2: API Client & Foundation Tests", () => {
 					statusCode: 200,
 					data: {
 						user: { id: "user-1", email: "writer@filmforge.ai", name: "Jane" },
-						tokens: { accessToken: "access-token-123", refreshToken: "refresh-token-456" },
+						tokens: { accessToken: "access-token-123" },
 					},
 				}),
 				{
@@ -160,7 +160,6 @@ describe("Phase 2: API Client & Foundation Tests", () => {
 		assert.strictEqual(res.user.email, "writer@filmforge.ai");
 		assert.strictEqual(authTokens.getAccessToken(), "access-token-123");
 		// Verify refresh token is held in-memory and NOT in localStorage
-		assert.strictEqual(authTokens.getRefreshToken(), "refresh-token-456");
 	});
 
 	test("6. Access-token is automatically attached as Bearer header", async () => {
@@ -188,8 +187,7 @@ describe("Phase 2: API Client & Foundation Tests", () => {
 
 	test("7. Refresh-token rotation on 401 response", async () => {
 		authTokens.setTokens({
-			accessToken: "expired-token",
-			refreshToken: "valid-refresh-token",
+			accessToken: "expired-token"
 		});
 
 		let requestCount = 0;
@@ -209,14 +207,15 @@ describe("Phase 2: API Client & Foundation Tests", () => {
 
 			// Token refresh call
 			if (url.includes("/auth/refresh")) {
-				const body = JSON.parse(String(init?.body));
-				assert.strictEqual(body.refreshToken, "valid-refresh-token");
+				// Refresh relies on the httpOnly cookie: no body, cookies included, CSRF header set
+				assert.strictEqual(init?.body, undefined);
+				assert.strictEqual(init?.credentials, "include");
+				assert.strictEqual(headers?.["X-Requested-With"], "FilmForge");
 				return new Response(
 					JSON.stringify({
 						success: true,
 						data: {
-							accessToken: "new-fresh-token",
-							refreshToken: "new-rotated-refresh-token",
+							accessToken: "new-fresh-token"
 						},
 					}),
 					{ status: 200, headers: { "Content-Type": "application/json" } }
@@ -241,14 +240,12 @@ describe("Phase 2: API Client & Foundation Tests", () => {
 		const result = await api.get<{ id: string; title: string }>("/movies/movie-99");
 		assert.strictEqual(result.title, "Replayed Success");
 		assert.strictEqual(authTokens.getAccessToken(), "new-fresh-token");
-		assert.strictEqual(authTokens.getRefreshToken(), "new-rotated-refresh-token");
 		assert.strictEqual(requestCount, 3);
 	});
 
 	test("8. Concurrent 401 responses trigger only a single refresh request", async () => {
 		authTokens.setTokens({
-			accessToken: "expired-token",
-			refreshToken: "valid-refresh-token",
+			accessToken: "expired-token"
 		});
 
 		let refreshCallCount = 0;
@@ -266,8 +263,7 @@ describe("Phase 2: API Client & Foundation Tests", () => {
 					JSON.stringify({
 						success: true,
 						data: {
-							accessToken: "unified-new-token",
-							refreshToken: "unified-new-refresh",
+							accessToken: "unified-new-token"
 						},
 					}),
 					{ status: 200, headers: { "Content-Type": "application/json" } }

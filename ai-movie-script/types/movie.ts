@@ -24,8 +24,23 @@ export interface MovieCollaborator {
 export interface MovieStats {
 	charactersCount: number;
 	scenesCount: number;
+	scenesWritten: number;
 	actsCount: number;
 	screenplaysCount: number;
+}
+
+export type WorkflowStep = "idea" | "story" | "characters" | "outline" | "screenplay" | "export";
+
+/** Six-step progress, derived by the backend from the movie's real data. */
+export interface MovieWorkflow {
+	idea: boolean;
+	story: boolean;
+	characters: boolean;
+	outline: boolean;
+	screenplay: boolean;
+	scenesTotal: number;
+	scenesWritten: number;
+	nextStep: WorkflowStep;
 }
 
 export interface MovieCount {
@@ -51,6 +66,7 @@ export interface Movie {
 	updatedAt: string;
 
 	progress?: number;
+	workflow?: MovieWorkflow;
 	stats?: MovieStats;
 	_count?: MovieCount;
 

@@ -1,202 +1,82 @@
 /**
- * FilmForge AI — AI Generation & Pipeline Service
+ * FilmForge AI — AI service.
+ *
+ * Every generate* call returns a proposal (AIGeneration) that changes nothing until the
+ * user accepts it with applyGeneration (optionally edited) or discards it with rejectGeneration.
  */
-
 import { api } from "../lib/api";
 import { API_ENDPOINTS } from "../lib/constants";
 import {
 	AIGeneration,
 	AIQuota,
-	GenerateIdeaInput,
-	GenerateStoryInput,
-	GenerateCharactersInput,
-	GenerateOutlineInput,
-	GenerateSceneInput,
-	ImproveSceneInput,
 	ApplyGenerationInput,
 	ApplyGenerationResult,
+	CharactersProposal,
+	GenerateCharactersInput,
+	GenerateIdeaInput,
+	GenerateOutlineInput,
+	GenerateSceneInput,
+	GenerateStoryInput,
+	IdeaProposal,
+	ImproveSceneInput,
+	OutlineProposal,
+	PendingProposal,
 	RejectGenerationResult,
-	ListGenerationsParams,
+	SceneProposal,
+	StoryProposal,
 } from "../types/ai";
-import { PaginationMeta } from "../types/api";
 
-export interface PaginatedGenerationsResponse {
-	items: AIGeneration[];
-	meta: PaginationMeta;
-}
+type GenerationResponse<T> = { generation: AIGeneration<T> };
+
+/** Long AI calls (a whole outline or scene) can take a while with a real model. */
+const AI_TIMEOUT_MS = 180_000;
 
 export class AIService {
-	/**
-	 * Normalizes backend responses ensuring both `generation` wrapper and direct object shapes
-	 * correctly populate parsedOutput safely.
-	 */
-	private normalizeGeneration(raw: any): AIGeneration {
-		if (!raw) {
-			throw new Error("Invalid empty AI response received");
-		}
-
-		// Handle { generation: ..., parsedOutput: ... } or direct generation object
-		const gen: AIGeneration = raw.generation ? { ...raw.generation } : { ...raw };
-
-		// Attach parsedOutput from wrapper if provided
-		if (raw.parsedOutput !== undefined && raw.parsedOutput !== null) {
-			gen.parsedOutput = raw.parsedOutput;
-		}
-
-		// If parsedOutput is not yet attached, try parsing gen.output if it's JSON string
-		if (gen.parsedOutput === undefined && typeof gen.output === "string") {
-			const trimmed = gen.output.trim();
-			if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-				try {
-					gen.parsedOutput = JSON.parse(trimmed);
-				} catch {
-					gen.parsedOutput = null;
-				}
-			} else {
-				gen.parsedOutput = null;
-			}
-		}
-
-		return gen;
+	private async generate<T>(path: string, body: object): Promise<AIGeneration<T>> {
+		const res = await api.post<GenerationResponse<T>>(path, body, { timeoutMs: AI_TIMEOUT_MS });
+		return res.generation;
 	}
 
-	/**
-	 * Retrieve user AI token consumption and daily quota status
-	 */
-	public async getQuota(): Promise<AIQuota> {
+	public getQuota(): Promise<AIQuota> {
 		return api.get<AIQuota>(API_ENDPOINTS.AI.QUOTA);
 	}
 
-	/**
-	 * Generate movie idea / concept proposal
-	 */
-	public async generateIdea(
-		input: GenerateIdeaInput
-	): Promise<AIGeneration> {
-		const endpoint = input.movieId
-			? API_ENDPOINTS.AI.MOVIE_GENERATE_IDEA(input.movieId)
-			: API_ENDPOINTS.AI.GENERATE_IDEA;
-		const raw = await api.post<any>(endpoint, input);
-		return this.normalizeGeneration(raw);
+	public generateIdea(movieId: string, input: GenerateIdeaInput) {
+		return this.generate<IdeaProposal>(API_ENDPOINTS.AI.GENERATE_IDEA(movieId), input);
 	}
 
-	/**
-	 * Generate story synopsis, themes, and arcs for a movie
-	 */
-	public async generateStory(
-		movieId: string,
-		input?: GenerateStoryInput
-	): Promise<AIGeneration> {
-		const raw = await api.post<any>(
-			API_ENDPOINTS.AI.GENERATE_STORY(movieId),
-			input || {}
-		);
-		return this.normalizeGeneration(raw);
+	public generateStory(movieId: string, input: GenerateStoryInput = {}) {
+		return this.generate<StoryProposal>(API_ENDPOINTS.AI.GENERATE_STORY(movieId), input);
 	}
 
-	/**
-	 * Generate character cast profiles for a movie
-	 */
-	public async generateCharacters(
-		movieId: string,
-		input?: GenerateCharactersInput
-	): Promise<AIGeneration> {
-		const raw = await api.post<any>(
-			API_ENDPOINTS.AI.GENERATE_CHARACTERS(movieId),
-			input || {}
-		);
-		return this.normalizeGeneration(raw);
+	public generateCharacters(movieId: string, input: GenerateCharactersInput = {}) {
+		return this.generate<CharactersProposal>(API_ENDPOINTS.AI.GENERATE_CHARACTERS(movieId), input);
 	}
 
-	/**
-	 * Generate structured 3-act beat outline for a movie
-	 */
-	public async generateOutline(
-		movieId: string,
-		input?: GenerateOutlineInput
-	): Promise<AIGeneration> {
-		const raw = await api.post<any>(
-			API_ENDPOINTS.AI.GENERATE_OUTLINE(movieId),
-			input || {}
-		);
-		return this.normalizeGeneration(raw);
+	public generateOutline(movieId: string, input: GenerateOutlineInput = {}) {
+		return this.generate<OutlineProposal>(API_ENDPOINTS.AI.GENERATE_OUTLINE(movieId), input);
 	}
 
-	/**
-	 * Draft screenplay scenes with dialogue and action
-	 */
-	public async generateScene(
-		movieId: string,
-		input: GenerateSceneInput
-	): Promise<AIGeneration> {
-		const raw = await api.post<any>(
-			API_ENDPOINTS.AI.GENERATE_SCENE(movieId),
-			input
-		);
-		return this.normalizeGeneration(raw);
+	public generateScene(movieId: string, input: GenerateSceneInput) {
+		return this.generate<SceneProposal>(API_ENDPOINTS.AI.GENERATE_SCENE(movieId), input);
 	}
 
-	/**
-	 * Refine or rewrite an existing scene (dialogue, emotion, pacing, subtext)
-	 */
-	public async improveScene(
-		movieId: string,
-		input: ImproveSceneInput
-	): Promise<AIGeneration> {
-		const raw = await api.post<any>(
-			API_ENDPOINTS.AI.IMPROVE_SCENE(movieId),
-			input
-		);
-		return this.normalizeGeneration(raw);
+	public improveScene(movieId: string, input: ImproveSceneInput) {
+		return this.generate<SceneProposal>(API_ENDPOINTS.AI.IMPROVE_SCENE(movieId), input);
 	}
 
-	/**
-	 * Human-in-the-loop: Apply generated proposal to the database models
-	 */
-	public async applyGeneration(
-		generationId: string,
-		input?: ApplyGenerationInput
-	): Promise<ApplyGenerationResult> {
-		return api.post<ApplyGenerationResult>(
-			API_ENDPOINTS.AI.APPLY(generationId),
-			input || {}
-		);
+	/** Unreviewed proposals for a movie (e.g. scenes drafted by "Write entire screenplay"). */
+	public listPending(movieId: string): Promise<PendingProposal[]> {
+		return api.get<PendingProposal[]>(API_ENDPOINTS.AI.PENDING(movieId));
 	}
 
-	/**
-	 * Human-in-the-loop: Reject generated proposal
-	 */
-	public async rejectGeneration(
-		generationId: string
-	): Promise<RejectGenerationResult> {
-		return api.post<RejectGenerationResult>(
-			API_ENDPOINTS.AI.REJECT(generationId)
-		);
+	public applyGeneration(generationId: string, input: ApplyGenerationInput = {}): Promise<ApplyGenerationResult> {
+		return api.post<ApplyGenerationResult>(API_ENDPOINTS.AI.APPLY(generationId), input);
 	}
 
-	/**
-	 * Human-in-the-loop: Retry generation with adjusted criteria
-	 */
-	public async retryGeneration(generationId: string): Promise<AIGeneration> {
-		const raw = await api.post<any>(API_ENDPOINTS.AI.RETRY(generationId));
-		return this.normalizeGeneration(raw);
-	}
-
-	/**
-	 * List historical AI generation logs with token and cost metrics
-	 */
-	public async listGenerations(
-		params?: ListGenerationsParams
-	): Promise<PaginatedGenerationsResponse> {
-		const res = await api.get<PaginatedGenerationsResponse>(API_ENDPOINTS.AI.LIST, {
-			params: params as Record<string, string | number | boolean | undefined | null>,
-		});
-		return {
-			items: (res.items || []).map((item) => this.normalizeGeneration(item)),
-			meta: res.meta,
-		};
+	public rejectGeneration(generationId: string): Promise<RejectGenerationResult> {
+		return api.post<RejectGenerationResult>(API_ENDPOINTS.AI.REJECT(generationId));
 	}
 }
 
 export const aiService = new AIService();
-

@@ -23,6 +23,8 @@ export interface ApiErrorResponse {
 	errors?: ApiErrorDetail[];
 	timestamp?: string;
 	code?: string;
+	/** Backend envelope: { error: { code, details } } */
+	error?: { code?: string; details?: unknown } | null;
 }
 
 export interface PaginationMeta {

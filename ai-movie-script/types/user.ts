@@ -17,9 +17,9 @@ export interface User {
 	updatedAt?: string;
 }
 
+/** The refresh token is never exposed to JS; it travels in an httpOnly cookie. */
 export interface AuthTokens {
 	accessToken: string;
-	refreshToken: string;
 }
 
 export interface AuthResponse {
@@ -36,9 +36,5 @@ export interface RegisterInput {
 export interface LoginInput {
 	email: string;
 	password: string;
-}
-
-export interface RefreshTokenInput {
-	refreshToken: string;
 }
 

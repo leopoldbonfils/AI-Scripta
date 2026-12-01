@@ -9,7 +9,7 @@
  * - Infinite refresh loop protection.
  */
 
-import { API_BASE_URL, API_ENDPOINTS } from "./constants";
+import { API_BASE_URL, API_ENDPOINTS, CSRF_HEADER } from "./constants";
 import { authTokens } from "./auth";
 import { ApiResponse, ApiErrorResponse, ApiErrorDetail } from "../types/api";
 import { AuthTokens } from "../types/user";
@@ -18,13 +18,25 @@ export class ApiClientError extends Error {
 	public statusCode: number;
 	public errors?: ApiErrorDetail[];
 	public originalError?: unknown;
+	/** Machine-readable backend error code, e.g. "CONFIRM_REPLACE_SCENE". */
+	public code?: string;
+	public details?: unknown;
 
-	constructor(message: string, statusCode: number = 500, errors?: ApiErrorDetail[], originalError?: unknown) {
+	constructor(
+		message: string,
+		statusCode: number = 500,
+		errors?: ApiErrorDetail[],
+		originalError?: unknown,
+		code?: string,
+		details?: unknown
+	) {
 		super(message);
 		this.name = "ApiClientError";
 		this.statusCode = statusCode;
 		this.errors = errors;
 		this.originalError = originalError;
+		this.code = code;
+		this.details = details;
 		Object.setPrototypeOf(this, ApiClientError.prototype);
 	}
 }
@@ -35,20 +47,6 @@ export interface RequestOptions extends Omit<RequestInit, "body"> {
 	skipAuth?: boolean;
 	timeoutMs?: number;
 	_retry?: boolean;
-}
-
-export interface StreamSSECallbacks<TComplete = unknown> {
-	onStage?: (payload: { stage: string; message: string; generationId?: string }) => void;
-	onDelta?: (payload: { delta: string; accumulatedLength: number }) => void;
-	onProgress?: (payload: Record<string, unknown>) => void;
-	onComplete?: (payload: TComplete) => void;
-	onError?: (payload: {
-		code?: string;
-		message: string;
-		isPartial?: boolean;
-		partialCharsReceived?: number;
-		retryable?: boolean;
-	}) => void;
 }
 
 class ApiClient {
@@ -82,31 +80,25 @@ class ApiClient {
 	}
 
 	/**
-	 * Attempt to refresh tokens with concurrency lock
+	 * Get a new access token from the httpOnly refresh cookie (shared by concurrent callers).
 	 */
-	/**
-	 * Attempt to refresh tokens with concurrency lock
-	 */
-	private async refreshAccessToken(): Promise<string | null> {
+	public async refreshAccessToken(): Promise<string | null> {
 		if (this.refreshPromise) {
 			return this.refreshPromise;
 		}
 
+		// The refresh token lives in an httpOnly cookie that JavaScript cannot read.
+		// The custom header is the CSRF guard required by the backend.
 		this.refreshPromise = (async () => {
-			const currentRefreshToken = authTokens.getRefreshToken();
-			if (!currentRefreshToken) {
-				authTokens.clearTokens();
-				return null;
-			}
-
 			try {
 				const refreshUrl = `${this.baseUrl}${API_ENDPOINTS.AUTH.REFRESH}`;
 				const res = await fetch(refreshUrl, {
 					method: "POST",
+					credentials: "include",
 					headers: {
-						"Content-Type": "application/json",
+						Accept: "application/json",
+						[CSRF_HEADER.name]: CSRF_HEADER.value,
 					},
-					body: JSON.stringify({ refreshToken: currentRefreshToken }),
 				});
 
 				if (!res.ok) {
@@ -118,10 +110,9 @@ class ApiClient {
 				if (json.success && json.data?.accessToken) {
 					authTokens.setTokens(json.data);
 					return json.data.accessToken;
-				} else {
-					authTokens.clearTokens();
-					return null;
 				}
+				authTokens.clearTokens();
+				return null;
 			} catch {
 				authTokens.clearTokens();
 				return null;
@@ -191,6 +182,7 @@ class ApiClient {
 		try {
 			response = await fetch(url, {
 				...fetchOptions,
+				credentials: "include",
 				headers,
 				signal: abortCtrl.signal,
 				body: body !== undefined ? (body instanceof FormData ? body : JSON.stringify(body)) : undefined,
@@ -245,12 +237,16 @@ class ApiClient {
 		if (!response.ok) {
 			let errorMessage = `Request failed with status ${response.status}`;
 			let errorDetails: ApiErrorDetail[] | undefined;
+			let errorCode: string | undefined;
+			let errorExtra: unknown;
 
 			if (isJson) {
 				try {
 					const errorJson = (await response.json()) as ApiErrorResponse;
 					errorMessage = errorJson.message || errorMessage;
 					errorDetails = errorJson.errors;
+					errorCode = errorJson.error?.code || errorJson.code;
+					errorExtra = errorJson.error?.details;
 				} catch {
 					// Fall back to default error message
 				}
@@ -263,7 +259,7 @@ class ApiClient {
 				}
 			}
 
-			throw new ApiClientError(errorMessage, response.status, errorDetails);
+			throw new ApiClientError(errorMessage, response.status, errorDetails, undefined, errorCode, errorExtra);
 		}
 
 		// Handle 204 No Content
@@ -319,7 +315,11 @@ class ApiClient {
 	/**
 	 * Binary file downloader for PDF/DOCX/TXT exports
 	 */
-	public async downloadBlob(path: string, params?: Record<string, string | number | boolean | undefined | null>): Promise<Blob> {
+	public async downloadBlob(
+		path: string,
+		params?: Record<string, string | number | boolean | undefined | null>,
+		_retry = false
+	): Promise<Blob> {
 		const url = this.buildUrl(path, params);
 		const headers: Record<string, string> = {};
 
@@ -332,16 +332,17 @@ class ApiClient {
 		try {
 			response = await fetch(url, {
 				method: "GET",
+				credentials: "include",
 				headers,
 			});
 		} catch (err) {
 			throw new ApiClientError("Network error while downloading file", 0, undefined, err);
 		}
 
-		if (response.status === 401) {
+		if (response.status === 401 && !_retry) {
 			const newToken = await this.refreshAccessToken();
 			if (newToken) {
-				return this.downloadBlob(path, params);
+				return this.downloadBlob(path, params, true);
 			}
 		}
 
@@ -350,151 +351,6 @@ class ApiClient {
 		}
 
 		return await response.blob();
-	}
-
-	/**
-	 * Reliable Server-Sent Events (SSE) stream consumer over fetch + ReadableStream.
-	 * Supports POST or GET, Bearer token refresh, AbortSignal cancellation, and frame parsing.
-	 */
-	public async streamSSE<TComplete = unknown>(
-		path: string,
-		options: {
-			method?: "GET" | "POST";
-			body?: unknown;
-			params?: Record<string, string | number | boolean | undefined | null>;
-			signal?: AbortSignal;
-			_retry?: boolean;
-		},
-		callbacks: StreamSSECallbacks<TComplete>
-	): Promise<void> {
-		const method = options.method || "POST";
-		const url = this.buildUrl(path, options.params);
-		const headers: Record<string, string> = {
-			Accept: "text/event-stream",
-		};
-		if (options.body !== undefined) {
-			headers["Content-Type"] = "application/json";
-		}
-		const token = authTokens.getAccessToken();
-		if (token) {
-			headers["Authorization"] = `Bearer ${token}`;
-		}
-
-		let response: Response;
-		try {
-			response = await fetch(url, {
-				method,
-				headers,
-				signal: options.signal,
-				body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-			});
-		} catch (err) {
-			if (options.signal?.aborted) {
-				throw new ApiClientError("Stream cancelled by user.", 499, undefined, err);
-			}
-			throw new ApiClientError("Unable to open AI stream connection.", 0, undefined, err);
-		}
-
-		if (response.status === 401 && !options._retry) {
-			const refreshed = await this.refreshAccessToken();
-			if (refreshed) {
-				return this.streamSSE(path, { ...options, _retry: true }, callbacks);
-			}
-		}
-
-		if (!response.ok || !response.body) {
-			let msg = `Stream request failed with status ${response.status}`;
-			try {
-				const errJson = (await response.json()) as ApiErrorResponse;
-				if (errJson.message) msg = errJson.message;
-			} catch {
-				// fallback message
-			}
-			throw new ApiClientError(msg, response.status);
-		}
-
-		const reader = response.body.getReader();
-		const decoder = new TextDecoder();
-		let buffer = "";
-		let receivedTerminalEvent = false;
-
-		const dispatchFrame = (rawFrame: string) => {
-			let eventName = "message";
-			const dataLines: string[] = [];
-			for (const line of rawFrame.split("\n")) {
-				if (line.startsWith("event:")) {
-					eventName = line.slice(6).trim();
-				} else if (line.startsWith("data:")) {
-					dataLines.push(line.slice(5).trim());
-				}
-			}
-			if (dataLines.length === 0) return;
-			const rawData = dataLines.join("\n");
-			let parsed: unknown = rawData;
-			try {
-				parsed = JSON.parse(rawData);
-			} catch {
-				// leave as text
-			}
-
-			if (eventName === "stage") {
-				callbacks.onStage?.(parsed as { stage: string; message: string; generationId?: string });
-			} else if (eventName === "delta") {
-				callbacks.onDelta?.(parsed as { delta: string; accumulatedLength: number });
-			} else if (eventName === "progress") {
-				callbacks.onProgress?.(parsed as Record<string, unknown>);
-			} else if (eventName === "complete" || eventName === "done") {
-				receivedTerminalEvent = true;
-				callbacks.onComplete?.(parsed as TComplete);
-			} else if (eventName === "error") {
-				receivedTerminalEvent = true;
-				callbacks.onError?.(
-					parsed as {
-						code?: string;
-						message: string;
-						isPartial?: boolean;
-						partialCharsReceived?: number;
-						retryable?: boolean;
-					}
-				);
-			}
-		};
-
-		try {
-			while (true) {
-				const { done, value } = await reader.read();
-				if (done) break;
-				buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
-
-				let boundaryIdx = buffer.indexOf("\n\n");
-				while (boundaryIdx !== -1) {
-					const frame = buffer.slice(0, boundaryIdx).trim();
-					buffer = buffer.slice(boundaryIdx + 2);
-					if (frame) dispatchFrame(frame);
-					boundaryIdx = buffer.indexOf("\n\n");
-				}
-			}
-
-			if (buffer.trim()) {
-				dispatchFrame(buffer.trim());
-			}
-
-			if (!receivedTerminalEvent && !options.signal?.aborted) {
-				callbacks.onError?.({
-					code: "STREAM_TRUNCATED",
-					message: "Connection closed before final completion event was received. Results may be incomplete.",
-					isPartial: true,
-					retryable: true,
-				});
-			}
-		} catch (streamErr) {
-			if (options.signal?.aborted) {
-				throw new ApiClientError("Stream cancelled.", 499, undefined, streamErr);
-			}
-			throw new ApiClientError("Stream interrupted unexpectedly.", 0, undefined, streamErr);
-		} finally {
-			reader.releaseLock();
-		}
 	}
 }
 

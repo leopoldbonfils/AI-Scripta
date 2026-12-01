@@ -27,63 +27,46 @@ const feelings = [
 	"Realistic",
 ];
 
-const lengths = [
-	{ label: "Feature Film", sub: "90–120 pages", val: "Feature Film (90-120 pages)" },
-	{ label: "TV Pilot", sub: "45–60 pages", val: "TV Pilot (45-60 pages)" },
-	{ label: "Short Film", sub: "15–30 pages", val: "Short Film (15-30 pages)" },
-];
-
 export default function CreateMoviePage() {
 	const router = useRouter();
 	const [title, setTitle] = useState("");
 	const [idea, setIdea] = useState("");
 	const [selectedGenre, setSelectedGenre] = useState("Drama");
 	const [selectedFeeling, setSelectedFeeling] = useState("Suspenseful");
-	const [selectedLength, setSelectedLength] = useState("Feature Film (90-120 pages)");
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
-	const handleSubmit = async (e: React.FormEvent) => {
-		e.preventDefault();
+	/**
+	 * Step 1 starts here. "Create & develop with AI" opens the Idea step and starts AI
+	 * development straight away; "Create without AI" just opens the Idea step.
+	 */
+	const create = async (develop: boolean) => {
 		setError(null);
-
-		// Validation
-		if (!title.trim()) {
-			setError("Please enter a title for your movie project.");
-			return;
-		}
-
-		if (!idea.trim()) {
-			setError("Please share your movie idea or logline.");
+		if (idea.trim().length < 3) {
+			setError("Please describe your movie idea in a sentence or two.");
 			return;
 		}
 
 		setIsSubmitting(true);
-
 		try {
 			const createdMovie = await movieService.createMovie({
-				title: title.trim(),
+				title: title.trim() || "Untitled Movie",
 				originalIdea: idea.trim(),
-				description: idea.trim(),
-				genre: selectedGenre,
+				genre: selectedGenre || undefined,
 				tone: selectedFeeling || undefined,
-				targetLength: selectedLength,
 				language: "en",
 			});
-
-			// Update in-memory store so dashboard and movies lists are instantly aware
 			movieStore.addMovie(createdMovie);
-
-			// Navigate directly to the newly created movie's workspace using its real UUID
-			router.push(`/movies/${createdMovie.id}`);
+			router.push(`/movies/${createdMovie.id}/idea${develop ? "?develop=1" : ""}`);
 		} catch (err: unknown) {
-			const msg =
-				err instanceof Error
-					? err.message
-					: "Failed to create movie project. Please check your network connection.";
-			setError(msg);
+			setError(err instanceof Error ? err.message : "Could not create the movie. Please check your connection and try again.");
 			setIsSubmitting(false);
 		}
+	};
+
+	const handleSubmit = (e: React.FormEvent) => {
+		e.preventDefault();
+		void create(true);
 	};
 
 	return (
@@ -122,7 +105,7 @@ export default function CreateMoviePage() {
 						{/* Movie Title */}
 						<div className="create-field">
 							<label htmlFor="movie-title" className="create-label">
-								Movie Title
+								Movie title <span style={{ fontWeight: 400, color: "#64748b" }}>(optional, the AI can suggest one)</span>
 							</label>
 							<div className="create-input-wrap">
 								<input
@@ -132,7 +115,6 @@ export default function CreateMoviePage() {
 									value={title}
 									onChange={(e) => setTitle(e.target.value)}
 									className="create-input"
-									required
 									maxLength={255}
 									disabled={isSubmitting}
 								/>
@@ -207,68 +189,28 @@ export default function CreateMoviePage() {
 							</div>
 						</div>
 
-						{/* Target Length */}
-						<div className="create-field">
-							<label className="create-label">
-								Screenplay Format &amp; Target Length
-							</label>
-							<div className="create-pills-row">
-								{lengths.map((len) => {
-									const isSelected = selectedLength === len.val;
-									return (
-										<button
-											type="button"
-											key={len.val}
-											className={`create-pill${isSelected ? " active" : ""}`}
-											onClick={() => setSelectedLength(len.val)}
-											disabled={isSubmitting}
-											style={{
-												display: "flex",
-												flexDirection: "column",
-												alignItems: "flex-start",
-												padding: "8px 14px",
-											}}
-										>
-											<span style={{ fontWeight: "600" }}>{len.label}</span>
-											<span
-												style={{
-													fontSize: "11px",
-													color: isSelected ? "#fef3c7" : "#64748b",
-													marginTop: "2px",
-												}}
-											>
-												{len.sub}
-											</span>
-										</button>
-									);
-								})}
-							</div>
-						</div>
-
 						{/* Action Button */}
-						<div className="create-actions">
+						<div className="create-actions" style={{ display: "flex", gap: "12px", flexWrap: "wrap", alignItems: "center" }}>
 							<button
 								type="submit"
 								className="create-submit-btn"
 								disabled={isSubmitting}
-								style={{
-									display: "inline-flex",
-									alignItems: "center",
-									gap: "8px",
-									cursor: isSubmitting ? "not-allowed" : "pointer",
-								}}
+								style={{ display: "inline-flex", alignItems: "center", gap: "8px", cursor: isSubmitting ? "not-allowed" : "pointer" }}
 							>
 								{isSubmitting ? (
 									<>
 										<FiLoader className="spin" size={17} />
-										<span>Creating Project in Studio...</span>
+										<span>Creating your movie…</span>
 									</>
 								) : (
 									<>
-										<span>Create My Story</span>
+										<span>Create &amp; develop with AI</span>
 										<span className="create-btn-arrow">→</span>
 									</>
 								)}
+							</button>
+							<button type="button" className="ff-btn ff-btn-secondary" onClick={() => create(false)} disabled={isSubmitting}>
+								Create without AI
 							</button>
 						</div>
 					</form>

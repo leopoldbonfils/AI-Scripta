@@ -9,3 +9,4 @@ export * from "./characterService";
 export * from "./screenplayService";
 export * from "./aiService";
 
+export * from "./screenplayWriterService";

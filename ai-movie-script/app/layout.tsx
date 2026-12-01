@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./workflow.css";
 import { AppShell } from "../components/layout/AppShell";
 
 export const metadata: Metadata = {

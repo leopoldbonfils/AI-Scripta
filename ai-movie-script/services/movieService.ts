@@ -9,9 +9,6 @@ import {
 	CreateMovieInput,
 	UpdateMovieInput,
 	MovieQueryParams,
-	MovieCollaborator,
-	AddCollaboratorInput,
-	UpdateCollaboratorInput,
 } from "../types/movie";
 import { PaginationMeta } from "../types/api";
 
@@ -61,56 +58,6 @@ export class MovieService {
 	 */
 	public async deleteMovie(movieId: string): Promise<void> {
 		return api.delete<void>(API_ENDPOINTS.MOVIES.BY_ID(movieId));
-	}
-
-	/**
-	 * Retrieve collaborators for a movie
-	 */
-	public async getCollaborators(
-		movieId: string
-	): Promise<MovieCollaborator[]> {
-		return api.get<MovieCollaborator[]>(
-			API_ENDPOINTS.MOVIES.COLLABORATORS(movieId)
-		);
-	}
-
-	/**
-	 * Add a collaborator to a movie
-	 */
-	public async addCollaborator(
-		movieId: string,
-		data: AddCollaboratorInput
-	): Promise<MovieCollaborator> {
-		return api.post<MovieCollaborator>(
-			API_ENDPOINTS.MOVIES.COLLABORATORS(movieId),
-			data
-		);
-	}
-
-	/**
-	 * Update collaborator permissions
-	 */
-	public async updateCollaborator(
-		movieId: string,
-		collaboratorId: string,
-		data: UpdateCollaboratorInput
-	): Promise<MovieCollaborator> {
-		return api.patch<MovieCollaborator>(
-			API_ENDPOINTS.MOVIES.COLLABORATOR_BY_ID(movieId, collaboratorId),
-			data
-		);
-	}
-
-	/**
-	 * Remove a collaborator from a movie
-	 */
-	public async removeCollaborator(
-		movieId: string,
-		collaboratorId: string
-	): Promise<void> {
-		return api.delete<void>(
-			API_ENDPOINTS.MOVIES.COLLABORATOR_BY_ID(movieId, collaboratorId)
-		);
 	}
 }
 

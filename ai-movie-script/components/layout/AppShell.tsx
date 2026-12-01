@@ -20,7 +20,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 				<div className="app-layout">
 					<Sidebar />
 					<main className="app-main">
-						{pathname !== "/" && pathname !== "/dashboard" && <Header />}
+						{pathname !== "/" && <Header />}
 						{children}
 					</main>
 				</div>

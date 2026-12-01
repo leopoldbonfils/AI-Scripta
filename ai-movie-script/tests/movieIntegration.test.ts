@@ -458,17 +458,14 @@ test("Phase 4: Movie Management & Studio Dashboard Integration Tests", async (t)
 	await t.test("12. Existing authentication tokens and session security remain fully functional", () => {
 		reset();
 		authTokens.setTokens({
-			accessToken: "jwt-access-token-123",
-			refreshToken: "jwt-refresh-token-456",
+			accessToken: "jwt-access-token-123"
 		});
 		assert.strictEqual(authTokens.isAuthenticated(), true);
 		assert.strictEqual(authTokens.getAccessToken(), "jwt-access-token-123");
-		assert.strictEqual(authTokens.getRefreshToken(), "jwt-refresh-token-456");
 
 		authTokens.clearTokens();
 		assert.strictEqual(authTokens.isAuthenticated(), false);
 		assert.strictEqual(authTokens.getAccessToken(), null);
-		assert.strictEqual(authTokens.getRefreshToken(), null);
 		reset();
 	});
 });

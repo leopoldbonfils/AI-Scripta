@@ -1,9 +1,10 @@
 /**
  * Secure Token Storage & Session Manager
  *
- * SECURITY COMPLIANCE:
- * - Refresh tokens are strictly kept in-memory (never in localStorage).
- * - Access tokens are kept in-memory for active API authorization.
+ * SECURITY:
+ * - The refresh token is an httpOnly cookie managed by the backend; JS never sees it.
+ * - The short-lived access token is kept in memory only. After a page reload it is
+ *   restored by calling /auth/refresh (see AuthProvider), so sessions survive reloads.
  * - Basic user profile can be preserved in session scope for UI rendering.
  */
 
@@ -14,7 +15,6 @@ type AuthStateListener = (user: User | null, isAuthenticated: boolean) => void;
 
 class AuthTokenManager {
 	private accessToken: string | null = null;
-	private refreshToken: string | null = null;
 	private currentUser: User | null = null;
 	private listeners: Set<AuthStateListener> = new Set();
 
@@ -41,18 +41,8 @@ class AuthTokenManager {
 		this.notifyListeners();
 	}
 
-	public getRefreshToken(): string | null {
-		return this.refreshToken;
-	}
-
-	public setRefreshToken(token: string | null): void {
-		// Strictly in-memory: Never written to localStorage or unencrypted persistent storage
-		this.refreshToken = token;
-	}
-
 	public setTokens(tokens: AuthTokens): void {
 		this.accessToken = tokens.accessToken;
-		this.refreshToken = tokens.refreshToken;
 		this.notifyListeners();
 	}
 
@@ -78,7 +68,6 @@ class AuthTokenManager {
 
 	public clearTokens(): void {
 		this.accessToken = null;
-		this.refreshToken = null;
 		this.currentUser = null;
 		if (typeof window !== "undefined") {
 			try {

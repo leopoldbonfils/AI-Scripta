@@ -41,8 +41,7 @@ test("Phase 3: Authentication Integration & Route Guarding Tests", async (t) => 
 							createdAt: new Date().toISOString(),
 						},
 						tokens: {
-							accessToken: "jwt-access-token-abc",
-							refreshToken: "jwt-refresh-token-xyz",
+							accessToken: "jwt-access-token-abc"
 						},
 					},
 				}),
@@ -61,7 +60,6 @@ test("Phase 3: Authentication Integration & Route Guarding Tests", async (t) => 
 		assert.strictEqual(capturedBody?.["email"], "fincher@filmforge.ai");
 		assert.strictEqual(res.user.name, "David Fincher");
 		assert.strictEqual(authTokens.getAccessToken(), "jwt-access-token-abc");
-		assert.strictEqual(authTokens.getRefreshToken(), "jwt-refresh-token-xyz");
 		assert.strictEqual(authService.isAuthenticated(), true);
 		reset();
 	});
@@ -158,8 +156,7 @@ test("Phase 3: Authentication Integration & Route Guarding Tests", async (t) => 
 							createdAt: new Date().toISOString(),
 						},
 						tokens: {
-							accessToken: "access-token-login",
-							refreshToken: "refresh-token-login",
+							accessToken: "access-token-login"
 						},
 					},
 				}),
@@ -176,7 +173,6 @@ test("Phase 3: Authentication Integration & Route Guarding Tests", async (t) => 
 		assert.strictEqual(capturedBody?.["email"], "denis@filmforge.ai");
 		assert.strictEqual(res.user.subscriptionTier, "STUDIO");
 		assert.strictEqual(authTokens.getAccessToken(), "access-token-login");
-		assert.strictEqual(authTokens.getRefreshToken(), "refresh-token-login");
 		assert.strictEqual(authService.isAuthenticated(), true);
 		reset();
 	});
@@ -213,11 +209,10 @@ test("Phase 3: Authentication Integration & Route Guarding Tests", async (t) => 
 		reset();
 	});
 
-	await t.test("6. Logout: calls /api/auth/logout with refreshToken and wipes tokens", async () => {
+	await t.test("6. Logout: calls /api/auth/logout with cookie + CSRF header and wipes tokens", async () => {
 		reset();
 		authTokens.setTokens({
-			accessToken: "active-token",
-			refreshToken: "active-refresh",
+			accessToken: "active-token"
 		});
 		authTokens.setCurrentUser({
 			id: "u1",
@@ -230,14 +225,17 @@ test("Phase 3: Authentication Integration & Route Guarding Tests", async (t) => 
 		});
 
 		let logoutCalled = false;
-		let sentRefreshToken = "";
+		let sentBody: unknown = "unset";
+		let sentCsrf = "";
+		let sentCredentials = "";
 
 		global.fetch = async (input, init) => {
 			const url = String(input);
 			if (url.includes("/auth/logout")) {
 				logoutCalled = true;
-				const body = JSON.parse(String(init?.body));
-				sentRefreshToken = body.refreshToken;
+				sentBody = init?.body;
+				sentCsrf = (init?.headers as Record<string, string>)?.["X-Requested-With"] ?? "";
+				sentCredentials = String(init?.credentials);
 				return new Response(
 					JSON.stringify({ success: true, message: "Logout successful", data: null }),
 					{ status: 200, headers: { "Content-Type": "application/json" } }
@@ -249,9 +247,10 @@ test("Phase 3: Authentication Integration & Route Guarding Tests", async (t) => 
 		await authService.logout();
 
 		assert.strictEqual(logoutCalled, true);
-		assert.strictEqual(sentRefreshToken, "active-refresh");
+		assert.strictEqual(sentBody, undefined);
+		assert.strictEqual(sentCsrf, "FilmForge");
+		assert.strictEqual(sentCredentials, "include");
 		assert.strictEqual(authTokens.getAccessToken(), null);
-		assert.strictEqual(authTokens.getRefreshToken(), null);
 		assert.strictEqual(authTokens.getCurrentUser(), null);
 		assert.strictEqual(authService.isAuthenticated(), false);
 		reset();
@@ -306,8 +305,7 @@ test("Phase 3: Authentication Integration & Route Guarding Tests", async (t) => 
 	await t.test("9. Expired access token triggers silent refresh and replaying of request", async () => {
 		reset();
 		authTokens.setTokens({
-			accessToken: "expired-access",
-			refreshToken: "valid-refresh",
+			accessToken: "expired-access"
 		});
 
 		let requestCount = 0;
@@ -320,8 +318,7 @@ test("Phase 3: Authentication Integration & Route Guarding Tests", async (t) => 
 					JSON.stringify({
 						success: true,
 						data: {
-							accessToken: "new-valid-access",
-							refreshToken: "new-valid-refresh",
+							accessToken: "new-valid-access"
 						},
 					}),
 					{ status: 200, headers: { "Content-Type": "application/json" } }
@@ -344,15 +341,13 @@ test("Phase 3: Authentication Integration & Route Guarding Tests", async (t) => 
 		const data = await api.get<{ status: string }>("/movies/123");
 		assert.strictEqual(data.status, "Replayed Success");
 		assert.strictEqual(authTokens.getAccessToken(), "new-valid-access");
-		assert.strictEqual(authTokens.getRefreshToken(), "new-valid-refresh");
 		reset();
 	});
 
 	await t.test("10. Failed refresh clears all tokens and session state", async () => {
 		reset();
 		authTokens.setTokens({
-			accessToken: "expired-access",
-			refreshToken: "revoked-refresh",
+			accessToken: "expired-access"
 		});
 
 		global.fetch = async (input) => {
@@ -374,24 +369,56 @@ test("Phase 3: Authentication Integration & Route Guarding Tests", async (t) => 
 		});
 
 		assert.strictEqual(authTokens.getAccessToken(), null);
-		assert.strictEqual(authTokens.getRefreshToken(), null);
 		assert.strictEqual(authTokens.getCurrentUser(), null);
 		assert.strictEqual(authService.isAuthenticated(), false);
 		reset();
 	});
 
-	await t.test("11. Browser reload session restoration behavior & in-memory token safety", () => {
+	await t.test("11. Page reload: session is restored from the httpOnly refresh cookie", async () => {
 		reset();
-		authTokens.setTokens({
-			accessToken: "test-access",
-			refreshToken: "test-refresh",
-		});
-		assert.strictEqual(authTokens.getAccessToken(), "test-access");
-		assert.strictEqual(authTokens.getRefreshToken(), "test-refresh");
-
-		authTokens.clearTokens();
+		// After a reload there is no access token in memory.
 		assert.strictEqual(authTokens.getAccessToken(), null);
-		assert.strictEqual(authTokens.getRefreshToken(), null);
+
+		const calls: string[] = [];
+		global.fetch = async (input, init) => {
+			const url = String(input);
+			calls.push(url);
+			if (url.includes("/auth/refresh")) {
+				assert.strictEqual(init?.credentials, "include");
+				assert.strictEqual((init?.headers as Record<string, string>)?.["X-Requested-With"], "FilmForge");
+				return new Response(JSON.stringify({ success: true, data: { accessToken: "restored-access" } }), {
+					status: 200,
+					headers: { "Content-Type": "application/json" },
+				});
+			}
+			if (url.includes("/auth/me")) {
+				assert.strictEqual((init?.headers as Record<string, string>)?.["Authorization"], "Bearer restored-access");
+				return new Response(
+					JSON.stringify({
+						success: true,
+						data: { id: "u1", name: "Reloaded", email: "r@filmforge.ai", avatar: null, role: "USER", subscriptionTier: "FREE", createdAt: new Date().toISOString() },
+					}),
+					{ status: 200, headers: { "Content-Type": "application/json" } }
+				);
+			}
+			throw new Error(`Unexpected ${url}`);
+		};
+
+		const user = await authService.restoreSession();
+		assert.strictEqual(user?.name, "Reloaded");
+		assert.strictEqual(authService.isAuthenticated(), true);
+		assert.ok(calls[0].includes("/auth/refresh"));
+
+		// With no valid cookie the user simply stays signed out.
+		reset();
+		global.fetch = async () =>
+			new Response(JSON.stringify({ success: false, message: "No active session" }), {
+				status: 401,
+				headers: { "Content-Type": "application/json" },
+			});
+		assert.strictEqual(await authService.restoreSession(), null);
+		assert.strictEqual(authService.isAuthenticated(), false);
+		reset();
 	});
 
 	await t.test("12. Route guard destination URL preservation and loop prevention", () => {

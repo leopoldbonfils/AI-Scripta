@@ -20,14 +20,15 @@ export function useMovie(movieId?: string | null) {
 	const [isNotFound, setIsNotFound] = useState<boolean>(false);
 	const [isUnauthorized, setIsUnauthorized] = useState<boolean>(false);
 
-	const fetchMovie = useCallback(async () => {
+	/** Loads the movie. `silent` refreshes data in place without showing the loading state. */
+	const fetchMovie = useCallback(async (silent = false) => {
 		if (!movieId) {
 			setMovie(null);
 			setIsLoading(false);
 			return;
 		}
 
-		setIsLoading(true);
+		if (!silent) setIsLoading(true);
 		setError(null);
 		setIsNotFound(false);
 		setIsUnauthorized(false);
@@ -54,11 +55,13 @@ export function useMovie(movieId?: string | null) {
 						: "Failed to load movie project details."
 				);
 			}
-			setMovie(null);
+			if (!silent) setMovie(null);
 		} finally {
 			setIsLoading(false);
 		}
 	}, [movieId]);
+
+	const reload = useCallback(() => fetchMovie(true), [fetchMovie]);
 
 	useEffect(() => {
 		fetchMovie();
@@ -67,22 +70,13 @@ export function useMovie(movieId?: string | null) {
 	const updateMovie = useCallback(
 		async (data: UpdateMovieInput): Promise<Movie> => {
 			if (!movieId) throw new Error("No active movie ID to update");
-			setIsLoading(true);
-			try {
-				const updated = await movieService.updateMovie(movieId, data);
-				setMovie(updated);
-				movieStore.updateMovie(movieId, updated);
-				return updated;
-			} catch (err: unknown) {
-				const msg =
-					err instanceof Error ? err.message : "Failed to update movie details";
-				setError(msg);
-				throw err;
-			} finally {
-				setIsLoading(false);
-			}
+			const updated = await movieService.updateMovie(movieId, data);
+			movieStore.updateMovie(movieId, updated);
+			// The update response is a summary; reload the full movie (story, characters, scenes).
+			await fetchMovie(true);
+			return updated;
 		},
-		[movieId]
+		[movieId, fetchMovie]
 	);
 
 	const deleteMovie = useCallback(async (): Promise<void> => {
@@ -106,6 +100,7 @@ export function useMovie(movieId?: string | null) {
 		isNotFound,
 		isUnauthorized,
 		refetch: fetchMovie,
+		reload,
 		updateMovie,
 		deleteMovie,
 	};

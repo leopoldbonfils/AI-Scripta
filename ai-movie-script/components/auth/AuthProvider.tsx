@@ -25,17 +25,8 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 // Routes that strictly require authentication
-const PROTECTED_PREFIXES = [
-	"/movies",
-	"/dashboard",
-	"/create",
-	"/characters",
-	"/screenplay",
-	"/export",
-	"/ideas",
-	"/templates",
-	"/settings",
-];
+// Every app page except the landing page and the sign-in pages requires an account.
+const PROTECTED_PREFIXES = ["/movies", "/create", "/account"];
 
 // Auth routes (guests only)
 const AUTH_ROUTES = ["/login", "/signup"];
@@ -63,24 +54,20 @@ function AuthProviderInner({ children }: { children: React.ReactNode }) {
 			}
 		});
 
-		// Initial check: if there is an active access token, verify profile with backend
+		// Initial check: use the in-memory access token if present; otherwise restore the
+		// session from the httpOnly refresh cookie so a page reload keeps the user signed in.
 		const initAuth = async () => {
-			if (authTokens.getAccessToken()) {
-				try {
-					const profile = await authService.getMe();
-					if (isMountedRef.current) {
-						setUser(profile);
-						setIsAuthenticated(true);
-					}
-				} catch {
-					if (isMountedRef.current) {
-						setUser(null);
-						setIsAuthenticated(false);
-					}
-				}
-			} else {
-				setUser(null);
-				setIsAuthenticated(false);
+			let profile = null;
+			try {
+				profile = authTokens.getAccessToken()
+					? await authService.getMe()
+					: await authService.restoreSession();
+			} catch {
+				profile = null;
+			}
+			if (isMountedRef.current) {
+				setUser(profile);
+				setIsAuthenticated(!!profile);
 			}
 
 			if (isMountedRef.current) {

@@ -11,7 +11,7 @@ interface MovieCardProps {
 }
 
 export function MovieCard({ movie, onDelete, showDelete = false }: MovieCardProps) {
-	const progress = movie.progress ?? (movie.status === "COMPLETED" ? 100 : 15);
+	const progress = movie.progress ?? 0;
 
 	// Status badge colors
 	const getStatusBadge = () => {
@@ -195,9 +195,16 @@ export function MovieCard({ movie, onDelete, showDelete = false }: MovieCardProp
 				</div>
 
 				<div className="movies-card-footer">
-					<span className="movies-card-pct">{progress}%</span>
+					<span className="movies-card-pct">
+						{progress}%
+						{movie.workflow && movie.workflow.nextStep !== "export" && (
+							<span style={{ fontWeight: 400, color: "#64748b" }}>
+								{" "}· Next: {movie.workflow.nextStep.charAt(0).toUpperCase() + movie.workflow.nextStep.slice(1)}
+							</span>
+						)}
+					</span>
 					<Link href={`/movies/${movie.id}`} className="movies-card-continue">
-						<span>Workspace</span>
+						<span>Continue</span>
 						<span>→</span>
 					</Link>
 				</div>

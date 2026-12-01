@@ -181,7 +181,7 @@ export default function HomePage() {
 					</div>
 					<p>© 2026 FilmForge AI. All rights reserved.</p>
 					<div className="landing-footer-links">
-						<Link href="/dashboard">Open Studio</Link>
+						<Link href="/movies">Open Studio</Link>
 						<a href="#how-it-works">How It Works</a>
 						<a href="#features">Features</a>
 					</div>
