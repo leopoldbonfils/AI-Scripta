@@ -5,6 +5,7 @@ import React, {
 	useContext,
 	useState,
 	useEffect,
+	useSyncExternalStore,
 	useCallback,
 	useRef,
 } from "react";
@@ -31,17 +32,25 @@ const PROTECTED_PREFIXES = ["/movies", "/create", "/account"];
 // Auth routes (guests only)
 const AUTH_ROUTES = ["/login", "/signup"];
 
+const subscribeToAuth = (onChange: () => void) => authTokens.subscribe(() => onChange());
+
 function AuthProviderInner({ children }: { children: React.ReactNode }) {
 	const router = useRouter();
 	const pathname = usePathname();
 	const searchParams = useSearchParams();
 
-	const [user, setUser] = useState<User | null>(() => authTokens.getCurrentUser());
+	// Start from the same state the server renders (no user), so hydration matches.
+	const [user, setUser] = useState<User | null>(null);
 	const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() =>
 		authTokens.isAuthenticated()
 	);
 	const [isLoading, setIsLoading] = useState<boolean>(true);
 	const isMountedRef = useRef<boolean>(false);
+
+	// The profile cached in sessionStorage exists only in the browser. Reading it through
+	// useSyncExternalStore (server snapshot: null) keeps hydration consistent and shows the
+	// cached name right after hydration, while the session is being restored.
+	const cachedUser = useSyncExternalStore(subscribeToAuth, () => authTokens.getCurrentUser(), () => null);
 
 	// Sync with in-memory AuthTokenManager
 	useEffect(() => {
@@ -134,7 +143,8 @@ function AuthProviderInner({ children }: { children: React.ReactNode }) {
 	}, [router]);
 
 	const value: AuthContextType = {
-		user,
+		// Until the session check finishes, show the cached profile; afterwards the verified user.
+		user: isLoading ? (user ?? cachedUser) : user,
 		isAuthenticated,
 		isLoading,
 		login,

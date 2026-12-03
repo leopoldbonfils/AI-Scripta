@@ -149,9 +149,11 @@ export function OutlineStep({ movie, reload }: { movie: Movie; reload: () => Pro
 		actId: f.actId || null,
 	});
 
-	const saveScene = async (sceneId: string) => {
+	const saveScene = async (scene: Scene) => {
 		if (!sceneForm?.title.trim()) return setMessage({ type: "error", text: "A scene needs a title." });
-		if (await run(() => screenplayService.updateScene(sceneId, formToInput(sceneForm)), "Scene saved.")) setEditingSceneId(null);
+		const movedTo = sceneForm.actId !== (scene.actId ?? "") ? (acts.find((a) => a.id === sceneForm.actId)?.title ?? "Scenes without an act") : null;
+		const success = movedTo ? `Scene moved to ${movedTo}.` : "Scene saved.";
+		if (await run(() => screenplayService.updateScene(scene.id, formToInput(sceneForm)), success)) setEditingSceneId(null);
 	};
 
 	const addScene = async () => {
@@ -168,11 +170,13 @@ export function OutlineStep({ movie, reload }: { movie: Movie; reload: () => Pro
 		if (ok) setAddingToAct(null);
 	};
 
-	const move = (scene: Scene, direction: -1 | 1) => {
+	// Up/down swaps with the neighbouring scene in the same act; the Act field moves a scene between acts.
+	const move = (scene: Scene, groupScenes: Scene[], direction: -1 | 1) => {
+		const neighbour = groupScenes[groupScenes.findIndex((s) => s.id === scene.id) + direction];
+		if (!neighbour) return;
 		const order = scenes.map((s) => s.id);
 		const i = order.indexOf(scene.id);
-		const j = i + direction;
-		if (j < 0 || j >= order.length) return;
+		const j = order.indexOf(neighbour.id);
 		[order[i], order[j]] = [order[j]!, order[i]!];
 		void run(() => screenplayService.reorderScenes(movie.id, order));
 	};
@@ -334,15 +338,14 @@ export function OutlineStep({ movie, reload }: { movie: Movie; reload: () => Pro
 							)}
 						</div>
 
-						{groupScenes.map((scene) => {
-							const index = scenes.findIndex((s) => s.id === scene.id);
+						{groupScenes.map((scene, index) => {
 							return editingSceneId === scene.id && sceneForm ? (
 								<div key={scene.id} className="ff-scene-row" style={{ gridTemplateColumns: "44px 1fr" }}>
 									<span className="ff-scene-num">{scene.sceneNumber}</span>
 									<div className="ff-stack">
 										<SceneFields value={sceneForm} acts={acts} onChange={(patch) => setSceneForm({ ...sceneForm, ...patch })} />
 										<div className="ff-row">
-											<button type="button" className="ff-btn ff-btn-primary ff-btn-sm" onClick={() => saveScene(scene.id)} disabled={busy}>
+											<button type="button" className="ff-btn ff-btn-primary ff-btn-sm" onClick={() => saveScene(scene)} disabled={busy}>
 												Save scene
 											</button>
 											<button type="button" className="ff-btn ff-btn-ghost ff-btn-sm" onClick={() => setEditingSceneId(null)}>
@@ -364,10 +367,10 @@ export function OutlineStep({ movie, reload }: { movie: Movie; reload: () => Pro
 										{scene.characters?.length > 0 && <div className="ff-small ff-muted" style={{ marginTop: 4 }}>With: {scene.characters.join(", ")}</div>}
 									</div>
 									<div className="ff-row" style={{ gap: 2 }}>
-										<button type="button" className="ff-btn ff-btn-ghost ff-btn-sm" onClick={() => move(scene, -1)} disabled={index === 0 || busy} aria-label="Move scene up">
+										<button type="button" className="ff-btn ff-btn-ghost ff-btn-sm" onClick={() => move(scene, groupScenes, -1)} disabled={index === 0 || busy} aria-label="Move scene up">
 											<FiArrowUp />
 										</button>
-										<button type="button" className="ff-btn ff-btn-ghost ff-btn-sm" onClick={() => move(scene, 1)} disabled={index === scenes.length - 1 || busy} aria-label="Move scene down">
+										<button type="button" className="ff-btn ff-btn-ghost ff-btn-sm" onClick={() => move(scene, groupScenes, 1)} disabled={index === groupScenes.length - 1 || busy} aria-label="Move scene down">
 											<FiArrowDown />
 										</button>
 										<button

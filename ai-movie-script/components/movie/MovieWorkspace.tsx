@@ -7,6 +7,7 @@ import { FiArrowLeft, FiArrowRight } from "react-icons/fi";
 import { useMovie } from "../../hooks/useMovie";
 import { Movie, WorkflowStep } from "../../types/movie";
 import { MovieHeader, WORKFLOW_STEPS } from "./MovieHeader";
+import { Notice } from "../ui/Notice";
 
 export interface StepContext {
 	movie: Movie;
@@ -69,6 +70,18 @@ export function MovieWorkspace({ step, title, intro, children }: MovieWorkspaceP
 					</h2>
 					<p className="ff-intro">{intro}</p>
 				</div>
+
+				{/* A refresh after a change failed: say so instead of silently showing old data. */}
+				{error && (
+					<div style={{ marginBottom: 16 }}>
+						<Notice type="warning">
+							Could not refresh this movie: {error} What you see may be out of date.{" "}
+							<button type="button" className="ff-btn ff-btn-ghost ff-btn-sm" onClick={() => void reload()}>
+								Retry
+							</button>
+						</Notice>
+					</div>
+				)}
 
 				{children({ movie, reload })}
 
