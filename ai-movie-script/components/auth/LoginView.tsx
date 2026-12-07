@@ -58,7 +58,7 @@ function LoginViewContent() {
 				{/* Glassmorphic Sign In Card */}
 				<div className="signup-card">
 					<h1 className="signup-card-title">Sign In to Your Account</h1>
-					<p className="signup-card-subtitle">Welcome back to FilmForge AI</p>
+					<p className="signup-card-subtitle">Welcome back to Scripta</p>
 
 					{error && (
 						<div

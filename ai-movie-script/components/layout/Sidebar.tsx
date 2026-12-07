@@ -30,7 +30,7 @@ export function Sidebar() {
 					<FaClapperboard size={26} color="#fbbf24" />
 				</div>
 				<span className="brand-title">
-					FilmForge <span className="brand-ai">AI</span>
+					Scripta
 				</span>
 			</Link>
 

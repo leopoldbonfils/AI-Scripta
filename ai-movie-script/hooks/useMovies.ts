@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * FilmForge AI — useMovies Hook
+ * Scripta — useMovies Hook
  *
  * Provides reactive access to movie list, search/filtering, pagination,
  * creation, updating, and deletion with backend synchronization.

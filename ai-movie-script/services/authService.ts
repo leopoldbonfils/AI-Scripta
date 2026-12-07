@@ -1,5 +1,5 @@
 /**
- * FilmForge AI — Authentication Service
+ * Scripta — Authentication Service
  */
 
 import { api } from "../lib/api";

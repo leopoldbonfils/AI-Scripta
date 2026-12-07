@@ -1,5 +1,5 @@
 /**
- * FilmForge AI — Central Services Barrel Export
+ * Scripta — Central Services Barrel Export
  */
 
 export * from "./authService";

@@ -1,5 +1,5 @@
 /**
- * FilmForge AI — "Write entire screenplay".
+ * Scripta — "Write entire screenplay".
  *
  * Drafts every scene that has no text yet. Drafts are ordinary AI proposals that the
  * writer reviews scene by scene; nothing is written into the screenplay until accepted.

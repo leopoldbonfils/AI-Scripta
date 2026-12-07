@@ -25,7 +25,7 @@ export function WelcomeHeader({ totalCount = 0 }: WelcomeHeaderProps) {
 			<p className="movies-header-subtitle">
 				{totalCount > 0
 					? `You have ${totalCount} active movie project${totalCount === 1 ? "" : "s"} in your studio.`
-					: "Welcome to FilmForge AI. Start your first screenplay today."}
+					: "Welcome to Scripta. Start your first screenplay today."}
 			</p>
 		</div>
 	);

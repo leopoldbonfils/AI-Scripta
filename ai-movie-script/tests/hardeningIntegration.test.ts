@@ -1,5 +1,5 @@
 /**
- * FilmForge AI — API client hardening: timeouts, export download refresh, error codes.
+ * Scripta — API client hardening: timeouts, export download refresh, error codes.
  */
 import { test, describe, beforeEach, afterEach } from "node:test";
 import assert from "node:assert";

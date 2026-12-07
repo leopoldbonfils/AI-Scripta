@@ -1,5 +1,5 @@
 /**
- * FilmForge AI — Outline & screenplay service.
+ * Scripta — Outline & screenplay service.
  *
  * Screenplay text is edited per scene. The movie's main screenplay is assembled from the
  * scenes automatically and is what version history and export use.

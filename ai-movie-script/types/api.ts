@@ -1,5 +1,5 @@
 /**
- * Standard FilmForge AI API Response Envelopes & Types
+ * Standard Scripta API Response Envelopes & Types
  */
 
 export interface ApiResponse<T = unknown> {

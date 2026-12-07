@@ -91,7 +91,7 @@ function SignUpViewContent() {
 				{/* Glassmorphic Sign Up Card */}
 				<div className="signup-card">
 					<h1 className="signup-card-title">Create Your Account</h1>
-					<p className="signup-card-subtitle">Start your journey with FilmForge AI</p>
+					<p className="signup-card-subtitle">Start your journey with Scripta</p>
 
 					{error && (
 						<div

@@ -1,5 +1,5 @@
 /**
- * FilmForge AI — Client-side File Download Utility
+ * Scripta — Client-side File Download Utility
  *
  * Safely streams binary Blobs into browser download triggers with URL revocation.
  */

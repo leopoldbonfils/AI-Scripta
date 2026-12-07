@@ -4,7 +4,7 @@ import "./workflow.css";
 import { AppShell } from "../components/layout/AppShell";
 
 export const metadata: Metadata = {
-	title: "FilmForge AI - Your Idea. Your Story. Your Movie.",
+	title: "Scripta - Your Idea. Your Story. Your Movie.",
 	description: "Turn a simple idea into characters, scenes, and a complete screenplay with the help of AI.",
 };
 

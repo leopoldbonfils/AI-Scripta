@@ -1,5 +1,5 @@
 /**
- * FilmForge AI — Phase 2 Frontend API Client & Foundation Tests
+ * Scripta — Phase 2 Frontend API Client & Foundation Tests
  * Tests items 1 through 8 of Step 8:
  * 1. API client initialization
  * 2. GET and POST requests
@@ -121,7 +121,7 @@ describe("Phase 2: API Client & Foundation Tests", () => {
 			(err: unknown) => {
 				assert.ok(err instanceof ApiClientError);
 				assert.strictEqual(err.statusCode, 0);
-				assert.ok(err.message.includes("Unable to connect to FilmForge backend server"));
+				assert.ok(err.message.includes("Unable to connect to Scripta backend server"));
 				return true;
 			}
 		);
@@ -137,7 +137,7 @@ describe("Phase 2: API Client & Foundation Tests", () => {
 					success: true,
 					statusCode: 200,
 					data: {
-						user: { id: "user-1", email: "writer@filmforge.ai", name: "Jane" },
+						user: { id: "user-1", email: "writer@scripta.ai", name: "Jane" },
 						tokens: { accessToken: "access-token-123" },
 					},
 				}),
@@ -149,15 +149,15 @@ describe("Phase 2: API Client & Foundation Tests", () => {
 		};
 
 		const res = await authService.login({
-			email: "writer@filmforge.ai",
+			email: "writer@scripta.ai",
 			password: "SecurePassword123!",
 		});
 
 		assert.deepStrictEqual(capturedBody, {
-			email: "writer@filmforge.ai",
+			email: "writer@scripta.ai",
 			password: "SecurePassword123!",
 		});
-		assert.strictEqual(res.user.email, "writer@filmforge.ai");
+		assert.strictEqual(res.user.email, "writer@scripta.ai");
 		assert.strictEqual(authTokens.getAccessToken(), "access-token-123");
 		// Verify refresh token is held in-memory and NOT in localStorage
 	});
@@ -210,7 +210,7 @@ describe("Phase 2: API Client & Foundation Tests", () => {
 				// Refresh relies on the httpOnly cookie: no body, cookies included, CSRF header set
 				assert.strictEqual(init?.body, undefined);
 				assert.strictEqual(init?.credentials, "include");
-				assert.strictEqual(headers?.["X-Requested-With"], "FilmForge");
+				assert.strictEqual(headers?.["X-Requested-With"], "Scripta");
 				return new Response(
 					JSON.stringify({
 						success: true,

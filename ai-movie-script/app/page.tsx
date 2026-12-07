@@ -31,7 +31,7 @@ const steps = [
 	},
 	{
 		number: "2. Build Your Story",
-		description: "FilmForge AI helps you develop the plot.",
+		description: "Scripta helps you develop the plot.",
 		icon: StoryIcon,
 	},
 	{
@@ -57,7 +57,7 @@ export default function HomePage() {
 							<ClapperIcon />
 						</div>
 						<span className="landing-brand-text">
-							FilmForge <span className="landing-brand-ai">AI</span>
+							Scripta
 						</span>
 					</Link>
 
@@ -151,7 +151,7 @@ export default function HomePage() {
 							<span className="landing-features-eyebrow">CINEMATIC AI WORKSPACE</span>
 							<h3 className="landing-features-title">Everything you need to write your masterpiece</h3>
 							<p className="landing-features-desc">
-								From logline ideation and dimensional character arcs to scene beats and industry-standard screenplay formatting, FilmForge AI accelerates your creative process.
+								From logline ideation and dimensional character arcs to scene beats and industry-standard screenplay formatting, Scripta accelerates your creative process.
 							</p>
 							<div className="landing-features-tags">
 								<span>✦ Character Dossiers</span>
@@ -177,9 +177,9 @@ export default function HomePage() {
 						<div className="landing-brand-badge small">
 							<ClapperIcon />
 						</div>
-						<span>FilmForge AI</span>
+						<span>Scripta</span>
 					</div>
-					<p>© 2026 FilmForge AI. All rights reserved.</p>
+					<p>© 2026 Scripta. All rights reserved.</p>
 					<div className="landing-footer-links">
 						<Link href="/movies">Open Studio</Link>
 						<a href="#how-it-works">How It Works</a>

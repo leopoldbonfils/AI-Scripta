@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * FilmForge AI — useMovie Hook
+ * Scripta — useMovie Hook
  *
  * Loads, manages, updates, and deletes an individual movie project by its UUID.
  * Handles loading, not-found (404), and forbidden (403) states.

@@ -1,5 +1,5 @@
 /**
- * FilmForge AI — Story Service
+ * Scripta — Story Service
  */
 
 import { api } from "../lib/api";

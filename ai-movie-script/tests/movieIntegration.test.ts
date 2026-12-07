@@ -1,5 +1,5 @@
 /**
- * FilmForge AI — Phase 4 Movie Management & Studio Dashboard Integration Tests
+ * Scripta — Phase 4 Movie Management & Studio Dashboard Integration Tests
  * Verifies scenarios 1 through 12.
  */
 
@@ -23,7 +23,7 @@ test("Phase 4: Movie Management & Studio Dashboard Integration Tests", async (t)
 	const mockUser = {
 		id: "user-uuid-director",
 		name: "Greta Gerwig",
-		email: "greta@filmforge.ai",
+		email: "greta@scripta.ai",
 		avatar: null,
 		role: "USER" as const,
 		subscriptionTier: "PRO" as const,

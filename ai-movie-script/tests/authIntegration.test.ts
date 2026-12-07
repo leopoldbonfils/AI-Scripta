@@ -1,5 +1,5 @@
 /**
- * FilmForge AI — Phase 3 Authentication Integration & Route Guarding Tests
+ * Scripta — Phase 3 Authentication Integration & Route Guarding Tests
  * Verifies scenarios 1 through 13.
  */
 
@@ -34,7 +34,7 @@ test("Phase 3: Authentication Integration & Route Guarding Tests", async (t) => 
 						user: {
 							id: "user-uuid-1",
 							name: "David Fincher",
-							email: "fincher@filmforge.ai",
+							email: "fincher@scripta.ai",
 							avatar: null,
 							role: "USER",
 							subscriptionTier: "FREE",
@@ -51,13 +51,13 @@ test("Phase 3: Authentication Integration & Route Guarding Tests", async (t) => 
 
 		const res = await authService.register({
 			name: "David Fincher",
-			email: "fincher@filmforge.ai",
+			email: "fincher@scripta.ai",
 			password: "Password123!",
 		});
 
 		assert.strictEqual(capturedUrl, "http://localhost:5000/api/auth/register");
 		assert.strictEqual(capturedBody?.["name"], "David Fincher");
-		assert.strictEqual(capturedBody?.["email"], "fincher@filmforge.ai");
+		assert.strictEqual(capturedBody?.["email"], "fincher@scripta.ai");
 		assert.strictEqual(res.user.name, "David Fincher");
 		assert.strictEqual(authTokens.getAccessToken(), "jwt-access-token-abc");
 		assert.strictEqual(authService.isAuthenticated(), true);
@@ -82,7 +82,7 @@ test("Phase 3: Authentication Integration & Route Guarding Tests", async (t) => 
 			async () => {
 				await authService.register({
 					name: "Existing User",
-					email: "existing@filmforge.ai",
+					email: "existing@scripta.ai",
 					password: "Password123!",
 				});
 			},
@@ -149,7 +149,7 @@ test("Phase 3: Authentication Integration & Route Guarding Tests", async (t) => 
 						user: {
 							id: "user-uuid-login",
 							name: "Denis Villeneuve",
-							email: "denis@filmforge.ai",
+							email: "denis@scripta.ai",
 							avatar: null,
 							role: "USER",
 							subscriptionTier: "STUDIO",
@@ -165,12 +165,12 @@ test("Phase 3: Authentication Integration & Route Guarding Tests", async (t) => 
 		};
 
 		const res = await authService.login({
-			email: "denis@filmforge.ai",
+			email: "denis@scripta.ai",
 			password: "SecurePassword1!",
 		});
 
 		assert.strictEqual(capturedUrl, "http://localhost:5000/api/auth/login");
-		assert.strictEqual(capturedBody?.["email"], "denis@filmforge.ai");
+		assert.strictEqual(capturedBody?.["email"], "denis@scripta.ai");
 		assert.strictEqual(res.user.subscriptionTier, "STUDIO");
 		assert.strictEqual(authTokens.getAccessToken(), "access-token-login");
 		assert.strictEqual(authService.isAuthenticated(), true);
@@ -194,7 +194,7 @@ test("Phase 3: Authentication Integration & Route Guarding Tests", async (t) => 
 		await assert.rejects(
 			async () => {
 				await authService.login({
-					email: "user@filmforge.ai",
+					email: "user@scripta.ai",
 					password: "WrongPassword!",
 				});
 			},
@@ -217,7 +217,7 @@ test("Phase 3: Authentication Integration & Route Guarding Tests", async (t) => 
 		authTokens.setCurrentUser({
 			id: "u1",
 			name: "Director",
-			email: "dir@filmforge.ai",
+			email: "dir@scripta.ai",
 			avatar: null,
 			role: "USER",
 			subscriptionTier: "PRO",
@@ -248,7 +248,7 @@ test("Phase 3: Authentication Integration & Route Guarding Tests", async (t) => 
 
 		assert.strictEqual(logoutCalled, true);
 		assert.strictEqual(sentBody, undefined);
-		assert.strictEqual(sentCsrf, "FilmForge");
+		assert.strictEqual(sentCsrf, "Scripta");
 		assert.strictEqual(sentCredentials, "include");
 		assert.strictEqual(authTokens.getAccessToken(), null);
 		assert.strictEqual(authTokens.getCurrentUser(), null);
@@ -385,7 +385,7 @@ test("Phase 3: Authentication Integration & Route Guarding Tests", async (t) => 
 			calls.push(url);
 			if (url.includes("/auth/refresh")) {
 				assert.strictEqual(init?.credentials, "include");
-				assert.strictEqual((init?.headers as Record<string, string>)?.["X-Requested-With"], "FilmForge");
+				assert.strictEqual((init?.headers as Record<string, string>)?.["X-Requested-With"], "Scripta");
 				return new Response(JSON.stringify({ success: true, data: { accessToken: "restored-access" } }), {
 					status: 200,
 					headers: { "Content-Type": "application/json" },
@@ -396,7 +396,7 @@ test("Phase 3: Authentication Integration & Route Guarding Tests", async (t) => 
 				return new Response(
 					JSON.stringify({
 						success: true,
-						data: { id: "u1", name: "Reloaded", email: "r@filmforge.ai", avatar: null, role: "USER", subscriptionTier: "FREE", createdAt: new Date().toISOString() },
+						data: { id: "u1", name: "Reloaded", email: "r@scripta.ai", avatar: null, role: "USER", subscriptionTier: "FREE", createdAt: new Date().toISOString() },
 					}),
 					{ status: 200, headers: { "Content-Type": "application/json" } }
 				);

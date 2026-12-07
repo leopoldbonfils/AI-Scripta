@@ -25,7 +25,7 @@ export interface PendingConfirmation {
 export function errorMessage(err: unknown, fallback = "Something went wrong. Please try again."): string {
 	if (err instanceof ApiClientError) {
 		if (err.statusCode === 429) return err.message || "Daily AI limit reached. Please try again tomorrow.";
-		if (err.statusCode === 0) return "Cannot reach the FilmForge server. Check your connection and try again.";
+		if (err.statusCode === 0) return "Cannot reach the Scripta server. Check your connection and try again.";
 		return err.message || fallback;
 	}
 	return err instanceof Error ? err.message : fallback;

@@ -1,5 +1,5 @@
 /**
- * FilmForge AI — Centralized Fetch-based API Client
+ * Scripta — Centralized Fetch-based API Client
  *
  * Capabilities:
  * - Full HTTP verbs: GET, POST, PUT, PATCH, DELETE, and binary blob streams.
@@ -202,7 +202,7 @@ class ApiClient {
 				throw new ApiClientError("Request was cancelled.", 499, undefined, networkError);
 			}
 			throw new ApiClientError(
-				"Unable to connect to FilmForge backend server. Please check your network connection.",
+				"Unable to connect to Scripta backend server. Please check your network connection.",
 				0,
 				undefined,
 				networkError

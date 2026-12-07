@@ -1,5 +1,5 @@
 /**
- * FilmForge AI — Movie Store
+ * Scripta — Movie Store
  *
  * Lightweight, reactive in-memory store for movie projects and studio dashboard data.
  * Adheres to zero-dependency React state management via subscriber callbacks.

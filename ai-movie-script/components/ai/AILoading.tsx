@@ -9,7 +9,7 @@ export interface AILoadingProps {
 }
 
 export function AILoading({
-	label = "FilmForge AI is generating narrative content...",
+	label = "Scripta is generating narrative content...",
 	size = "md",
 	fullscreen = false,
 }: AILoadingProps) {

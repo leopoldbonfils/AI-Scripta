@@ -1,5 +1,5 @@
 /**
- * FilmForge AI — client services for the six-step workflow (mocked fetch).
+ * Scripta — client services for the six-step workflow (mocked fetch).
  * Verifies URLs, payloads and the review-pattern contract the UI relies on.
  */
 import { test, describe, beforeEach, afterEach } from "node:test";
@@ -158,7 +158,7 @@ describe("Workflow client services", () => {
 
 	test("7. Friendly error messages for quota, offline and unknown errors", () => {
 		assert.match(errorMessage(new ApiClientError("Daily AI generation limit reached", 429)), /limit/i);
-		assert.match(errorMessage(new ApiClientError("x", 0)), /Cannot reach the FilmForge server/);
+		assert.match(errorMessage(new ApiClientError("x", 0)), /Cannot reach the Scripta server/);
 		assert.strictEqual(errorMessage(new Error("Boom")), "Boom");
 		assert.match(errorMessage("weird"), /Something went wrong/);
 	});

@@ -18,7 +18,7 @@ export function CreateMovieCard() {
 			<div className="movies-hero-content">
 				<h2 className="movies-hero-title">Create a New Movie</h2>
 				<p className="movies-hero-desc">
-					Start with an idea. FilmForge AI will help you build the rest.
+					Start with an idea. Scripta will help you build the rest.
 				</p>
 				<Link href="/create" className="movies-hero-btn">
 					<span className="movies-hero-btn-plus">+</span>

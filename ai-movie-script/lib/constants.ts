@@ -11,7 +11,7 @@ export const STORAGE_KEYS = {
 } as const;
 
 /** CSRF guard header required by POST /auth/refresh and /auth/logout. */
-export const CSRF_HEADER = { name: "X-Requested-With", value: "FilmForge" } as const;
+export const CSRF_HEADER = { name: "X-Requested-With", value: "Scripta" } as const;
 
 export const API_ENDPOINTS = {
 	AUTH: {

@@ -1,5 +1,5 @@
 /**
- * FilmForge AI — AI service.
+ * Scripta — AI service.
  *
  * Every generate* call returns a proposal (AIGeneration) that changes nothing until the
  * user accepts it with applyGeneration (optionally edited) or discards it with rejectGeneration.
