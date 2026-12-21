@@ -6,7 +6,7 @@
  */
 
 import { Movie } from "../types/movie";
-import { PaginationMeta } from "../types/api";
+import { MovieCounts, PaginationMeta } from "../types/api";
 
 export interface DashboardStats {
 	total: number;
@@ -66,6 +66,7 @@ class MovieStore {
 			this.pagination = {
 				...this.pagination,
 				total: this.pagination.total + 1,
+				...(this.pagination.counts ? { counts: this.shiftCount(this.pagination.counts, movie, 1) } : {}),
 			};
 		}
 		this.notify();
@@ -81,7 +82,13 @@ class MovieStore {
 		this.notify();
 	}
 
+	private shiftCount(counts: MovieCounts, movie: Movie, by: 1 | -1): MovieCounts {
+		const group = movie.status === "IDEA" ? "ideas" : movie.status === "COMPLETED" ? "completed" : "inProgress";
+		return { ...counts, all: counts.all + by, [group]: counts[group] + by };
+	}
+
 	public removeMovie(movieId: string): void {
+		const removed = this.movies.find((m) => m.id === movieId);
 		this.movies = this.movies.filter((m) => m.id !== movieId);
 		if (this.activeMovie && this.activeMovie.id === movieId) {
 			this.activeMovie = null;
@@ -90,6 +97,7 @@ class MovieStore {
 			this.pagination = {
 				...this.pagination,
 				total: this.pagination.total - 1,
+				...(this.pagination.counts && removed ? { counts: this.shiftCount(this.pagination.counts, removed, -1) } : {}),
 			};
 		}
 		this.notify();
@@ -107,8 +115,10 @@ class MovieStore {
 	}
 
 	public getDashboardStats(): DashboardStats {
-		const total = this.pagination?.total ?? this.movies.length;
-		const completed = this.movies.filter((m) => m.status === "COMPLETED").length;
+		// The server's counts cover every movie; the loaded list is only one page of them.
+		const counts = this.pagination?.counts;
+		const total = counts?.all ?? this.pagination?.total ?? this.movies.length;
+		const completed = counts?.completed ?? this.movies.filter((m) => m.status === "COMPLETED").length;
 		const inProgress = Math.max(0, total - completed);
 
 		// Recently updated: sorted by updatedAt descending, max 5 items

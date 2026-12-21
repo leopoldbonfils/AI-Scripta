@@ -7,11 +7,15 @@
  * Handles loading, not-found (404), and forbidden (403) states.
  */
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { movieService } from "../services/movieService";
 import { movieStore } from "../store/movieStore";
 import { Movie, UpdateMovieInput } from "../types/movie";
 import { ApiClientError } from "../lib/api";
+import { discardAutosaves, flushAutosaves } from "../lib/autosave";
+
+/** Loading waits this long for saves from the previous step, so it never shows text from before them. */
+const PENDING_SAVE_WAIT_MS = 5000;
 
 export function useMovie(movieId?: string | null) {
 	const [movie, setMovie] = useState<Movie | null>(null);
@@ -19,6 +23,15 @@ export function useMovie(movieId?: string | null) {
 	const [error, setError] = useState<string | null>(null);
 	const [isNotFound, setIsNotFound] = useState<boolean>(false);
 	const [isUnauthorized, setIsUnauthorized] = useState<boolean>(false);
+
+	const latestLoad = useRef(0);
+	const patchCount = useRef(0);
+
+	/** Applies an autosave result to the loaded movie, without fetching everything again. */
+	const patchMovie = useCallback((change: (movie: Movie) => Movie) => {
+		patchCount.current++;
+		setMovie((current) => (current ? change(current) : current));
+	}, []);
 
 	/** Loads the movie. `silent` refreshes data in place without showing the loading state. */
 	const fetchMovie = useCallback(async (silent = false) => {
@@ -28,16 +41,26 @@ export function useMovie(movieId?: string | null) {
 			return;
 		}
 
+		const load = ++latestLoad.current;
 		if (!silent) setIsLoading(true);
 		setError(null);
 		setIsNotFound(false);
 		setIsUnauthorized(false);
 
 		try {
-			const data = await movieService.getMovieById(movieId);
+			await Promise.race([flushAutosaves(), new Promise((resolve) => setTimeout(resolve, PENDING_SAVE_WAIT_MS))]);
+			let data: Movie;
+			let patchesBefore: number;
+			do {
+				// A save that finished meanwhile may be missing from the answer: ask again.
+				patchesBefore = patchCount.current;
+				data = await movieService.getMovieById(movieId);
+				if (load !== latestLoad.current) return; // a newer load is on its way
+			} while (patchesBefore !== patchCount.current);
 			setMovie(data);
 			movieStore.setActiveMovie(data);
 		} catch (err: unknown) {
+			if (load !== latestLoad.current) return;
 			if (err instanceof ApiClientError) {
 				if (err.statusCode === 404) {
 					setIsNotFound(true);
@@ -57,13 +80,14 @@ export function useMovie(movieId?: string | null) {
 			}
 			if (!silent) setMovie(null);
 		} finally {
-			setIsLoading(false);
+			if (load === latestLoad.current) setIsLoading(false);
 		}
 	}, [movieId]);
 
 	const reload = useCallback(() => fetchMovie(true), [fetchMovie]);
 
 	useEffect(() => {
+		// eslint-disable-next-line react-hooks/set-state-in-effect -- shows the loading state for the request it starts
 		fetchMovie();
 	}, [fetchMovie]);
 
@@ -83,6 +107,7 @@ export function useMovie(movieId?: string | null) {
 		if (!movieId) throw new Error("No active movie ID to delete");
 		try {
 			await movieService.deleteMovie(movieId);
+			discardAutosaves(`${movieId}:`);
 			movieStore.removeMovie(movieId);
 			setMovie(null);
 		} catch (err: unknown) {
@@ -101,6 +126,7 @@ export function useMovie(movieId?: string | null) {
 		isUnauthorized,
 		refetch: fetchMovie,
 		reload,
+		patchMovie,
 		updateMovie,
 		deleteMovie,
 	};

@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { ReactNode } from "react";
+import { ReactNode, useSyncExternalStore } from "react";
 import { useParams } from "next/navigation";
 import { FiArrowLeft, FiArrowRight } from "react-icons/fi";
 import { useMovie } from "../../hooks/useMovie";
+import { autosaveRegistry, flushAutosaves } from "../../lib/autosave";
 import { Movie, WorkflowStep } from "../../types/movie";
 import { MovieHeader, WORKFLOW_STEPS } from "./MovieHeader";
 import { Notice } from "../ui/Notice";
@@ -13,6 +14,8 @@ export interface StepContext {
 	movie: Movie;
 	/** Refreshes movie data in place after a change. */
 	reload: () => Promise<void>;
+	/** Applies a saved change to the loaded movie without reloading it. */
+	patchMovie: (change: (movie: Movie) => Movie) => void;
 }
 
 interface MovieWorkspaceProps {
@@ -29,7 +32,8 @@ interface MovieWorkspaceProps {
 export function MovieWorkspace({ step, title, intro, children }: MovieWorkspaceProps) {
 	const params = useParams();
 	const movieId = typeof params?.movieId === "string" ? params.movieId : "";
-	const { movie, isLoading, isNotFound, isUnauthorized, error, updateMovie, deleteMovie, reload } = useMovie(movieId);
+	const { movie, isLoading, isNotFound, isUnauthorized, error, updateMovie, deleteMovie, reload, patchMovie } = useMovie(movieId);
+	const { strandedError } = useSyncExternalStore(autosaveRegistry.subscribe, autosaveRegistry.getSnapshot, autosaveRegistry.getSnapshot);
 
 	if (isLoading && !movie) {
 		return (
@@ -83,7 +87,19 @@ export function MovieWorkspace({ step, title, intro, children }: MovieWorkspaceP
 					</div>
 				)}
 
-				{children({ movie, reload })}
+				{/* Text from a form that is no longer open could not be saved yet. */}
+				{strandedError && (
+					<div style={{ marginBottom: 16 }}>
+						<Notice type="warning">
+							Some of your earlier changes are not saved yet: {strandedError} Reopen that item to see your text.{" "}
+							<button type="button" className="ff-btn ff-btn-ghost ff-btn-sm" onClick={() => void flushAutosaves()}>
+								Retry
+							</button>
+						</Notice>
+					</div>
+				)}
+
+				{children({ movie, reload, patchMovie })}
 
 				<nav className="ff-step-footer" aria-label="Step navigation">
 					{prev ? (

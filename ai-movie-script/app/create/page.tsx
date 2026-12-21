@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { movieService } from "../../services/movieService";
 import { movieStore } from "../../store/movieStore";
+import { useDraft } from "../../lib/drafts";
 import { FiAlertCircle, FiLoader } from "react-icons/fi";
 
 const genres = [
@@ -29,8 +30,9 @@ const feelings = [
 
 export default function CreateMoviePage() {
 	const router = useRouter();
-	const [title, setTitle] = useState("");
-	const [idea, setIdea] = useState("");
+	// Remembered until the movie is created, so leaving this page does not lose the idea.
+	const [draft, setDraft] = useDraft<{ title: string; idea: string }>("new-movie");
+	const { title, idea } = draft ?? { title: "", idea: "" };
 	const [selectedGenre, setSelectedGenre] = useState("Drama");
 	const [selectedFeeling, setSelectedFeeling] = useState("Suspenseful");
 	const [isSubmitting, setIsSubmitting] = useState(false);
@@ -57,6 +59,7 @@ export default function CreateMoviePage() {
 				language: "en",
 			});
 			movieStore.addMovie(createdMovie);
+			setDraft(null);
 			router.push(`/movies/${createdMovie.id}/idea${develop ? "?develop=1" : ""}`);
 		} catch (err: unknown) {
 			setError(err instanceof Error ? err.message : "Could not create the movie. Please check your connection and try again.");
@@ -113,7 +116,7 @@ export default function CreateMoviePage() {
 									type="text"
 									placeholder="Example: The Last Signal"
 									value={title}
-									onChange={(e) => setTitle(e.target.value)}
+									onChange={(e) => setDraft({ title: e.target.value, idea })}
 									className="create-input"
 									maxLength={255}
 									disabled={isSubmitting}
@@ -132,7 +135,7 @@ export default function CreateMoviePage() {
 									rows={3}
 									placeholder="Example: A lone radio astronomer in the hills of Rwanda intercepts an encrypted transmission that predicts events moments before they happen..."
 									value={idea}
-									onChange={(e) => setIdea(e.target.value)}
+									onChange={(e) => setDraft({ title, idea: e.target.value })}
 									className="create-input"
 									style={{ resize: "vertical", fontFamily: "inherit", minHeight: "84px" }}
 									required

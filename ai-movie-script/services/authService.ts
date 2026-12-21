@@ -4,7 +4,9 @@
 
 import { api } from "../lib/api";
 import { API_ENDPOINTS, CSRF_HEADER } from "../lib/constants";
+import { ApiClientError } from "../lib/api";
 import { authTokens } from "../lib/auth";
+import { announceSession, withSessionLock } from "../lib/sessionSync";
 import {
 	User,
 	AuthResponse,
@@ -17,16 +19,10 @@ export class AuthService {
 	 * Register a new user account
 	 */
 	public async register(input: RegisterInput): Promise<AuthResponse> {
-		const response = await api.post<AuthResponse>(
-			API_ENDPOINTS.AUTH.REGISTER,
-			input,
-			{ skipAuth: true }
+		const response = await withSessionLock(() =>
+			api.post<AuthResponse>(API_ENDPOINTS.AUTH.REGISTER, input, { skipAuth: true })
 		);
-
-		if (response?.tokens && response?.user) {
-			authTokens.setTokens(response.tokens);
-			authTokens.setCurrentUser(response.user);
-		}
+		this.startSession(response);
 
 		return response;
 	}
@@ -35,30 +31,33 @@ export class AuthService {
 	 * Log in with existing credentials
 	 */
 	public async login(input: LoginInput): Promise<AuthResponse> {
-		const response = await api.post<AuthResponse>(
-			API_ENDPOINTS.AUTH.LOGIN,
-			input,
-			{ skipAuth: true }
+		const response = await withSessionLock(() =>
+			api.post<AuthResponse>(API_ENDPOINTS.AUTH.LOGIN, input, { skipAuth: true })
 		);
-
-		if (response?.tokens && response?.user) {
-			authTokens.setTokens(response.tokens);
-			authTokens.setCurrentUser(response.user);
-		}
+		this.startSession(response);
 
 		return response;
+	}
+
+	private startSession(response: AuthResponse): void {
+		if (!response?.tokens || !response?.user) return;
+		authTokens.setTokens(response.tokens);
+		authTokens.setCurrentUser(response.user);
+		announceSession({ type: "signed-in", userId: response.user.id });
 	}
 
 	/**
 	 * Restore a session from the httpOnly refresh cookie (used after a page reload).
 	 * Returns the user profile, or null when there is no valid session.
+	 * Throws on a temporary problem, so the caller can try again instead of signing the user out.
 	 */
 	public async restoreSession(): Promise<User | null> {
 		const accessToken = await api.refreshAccessToken();
 		if (!accessToken) return null;
 		try {
 			return await this.getMe();
-		} catch {
+		} catch (err) {
+			if (!(err instanceof ApiClientError) || err.statusCode !== 401) throw err;
 			authTokens.clearTokens();
 			return null;
 		}
@@ -69,14 +68,18 @@ export class AuthService {
 	 */
 	public async logout(): Promise<void> {
 		try {
-			await api.post<null>(API_ENDPOINTS.AUTH.LOGOUT, undefined, {
-				skipAuth: true,
-				headers: { [CSRF_HEADER.name]: CSRF_HEADER.value },
-			});
+			await withSessionLock(() =>
+				api.post<null>(API_ENDPOINTS.AUTH.LOGOUT, undefined, {
+					skipAuth: true,
+					timeoutMs: 15000,
+					headers: { [CSRF_HEADER.name]: CSRF_HEADER.value },
+				})
+			);
 		} catch {
 			// Even if the server call fails, clear local state.
 		} finally {
 			authTokens.clearTokens();
+			announceSession({ type: "signed-out" });
 		}
 	}
 

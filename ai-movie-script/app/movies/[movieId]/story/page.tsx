@@ -10,7 +10,7 @@ export default function StoryPage() {
 			title="Story"
 			intro="Turn your idea into a complete story: logline, synopsis, beginning, middle, ending, theme and setting. Generate it with AI or write it yourself, and edit every part."
 		>
-			{({ movie, reload }) => <StoryStep movie={movie} reload={reload} />}
+			{({ movie, reload, patchMovie }) => <StoryStep movie={movie} reload={reload} patchMovie={patchMovie} />}
 		</MovieWorkspace>
 	);
 }

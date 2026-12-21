@@ -11,6 +11,7 @@
 
 import { API_BASE_URL, API_ENDPOINTS, CSRF_HEADER } from "./constants";
 import { authTokens } from "./auth";
+import { withSessionLock } from "./sessionSync";
 import { ApiResponse, ApiErrorResponse, ApiErrorDetail } from "../types/api";
 import { AuthTokens } from "../types/user";
 
@@ -81,6 +82,10 @@ class ApiClient {
 
 	/**
 	 * Get a new access token from the httpOnly refresh cookie (shared by concurrent callers).
+	 *
+	 * Returns null, and clears the session, only when the server says the session is over (401).
+	 * Throws on a temporary problem (network, timeout, rate limit, server error): the user stays
+	 * signed in and the caller can retry.
 	 */
 	public async refreshAccessToken(): Promise<string | null> {
 		if (this.refreshPromise) {
@@ -89,35 +94,44 @@ class ApiClient {
 
 		// The refresh token lives in an httpOnly cookie that JavaScript cannot read.
 		// The custom header is the CSRF guard required by the backend.
-		this.refreshPromise = (async () => {
+		// Tabs share that cookie, so they take turns: each refresh uses the cookie the previous one set.
+		this.refreshPromise = withSessionLock(async () => {
+			let res: Response;
 			try {
-				const refreshUrl = `${this.baseUrl}${API_ENDPOINTS.AUTH.REFRESH}`;
-				const res = await fetch(refreshUrl, {
+				res = await fetch(`${this.baseUrl}${API_ENDPOINTS.AUTH.REFRESH}`, {
 					method: "POST",
 					credentials: "include",
 					headers: {
 						Accept: "application/json",
 						[CSRF_HEADER.name]: CSRF_HEADER.value,
 					},
+					// Never hold the lock for longer than this if the server hangs.
+					signal: AbortSignal.timeout(15000),
 				});
+			} catch (err) {
+				throw new ApiClientError(
+					"Unable to connect to Scripta backend server. Please check your network connection.",
+					0,
+					undefined,
+					err
+				);
+			}
 
-				if (!res.ok) {
-					authTokens.clearTokens();
-					return null;
-				}
-
-				const json: ApiResponse<AuthTokens> = await res.json();
-				if (json.success && json.data?.accessToken) {
-					authTokens.setTokens(json.data);
-					return json.data.accessToken;
-				}
-				authTokens.clearTokens();
-				return null;
-			} catch {
+			// 401 is the server's only "this session is over" answer.
+			if (res.status === 401) {
 				authTokens.clearTokens();
 				return null;
 			}
-		})().finally(() => {
+			const json = (await res.json().catch(() => null)) as ApiResponse<AuthTokens> | null;
+			if (!res.ok || !json?.success || !json.data?.accessToken) {
+				throw new ApiClientError(
+					json?.message || "The server is temporarily unavailable. Please try again.",
+					res.ok ? 503 : res.status
+				);
+			}
+			authTokens.setTokens(json.data);
+			return json.data.accessToken;
+		}).finally(() => {
 			this.refreshPromise = null;
 		});
 

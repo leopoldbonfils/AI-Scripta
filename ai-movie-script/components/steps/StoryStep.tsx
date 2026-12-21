@@ -2,14 +2,17 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { FiZap } from "react-icons/fi";
-import { Movie } from "../../types/movie";
+import { Story } from "../../types/story";
 import { StoryProposal } from "../../types/ai";
 import { aiService } from "../../services/aiService";
 import { storyService } from "../../services/storyService";
-import { errorMessage, useProposal } from "../../hooks/useProposal";
+import { filledChanged, useAutosave } from "../../hooks/useAutosave";
+import { useProposal } from "../../hooks/useProposal";
 import { AIReviewPanel, AIWorking } from "../ai/AIReviewPanel";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Notice } from "../ui/Notice";
+import { SaveStatus } from "../ui/SaveStatus";
+import { StepContext } from "../movie/MovieWorkspace";
 
 type StoryForm = {
 	logline: string;
@@ -31,8 +34,7 @@ const FIELDS: Array<{ key: keyof StoryForm; label: string; rows: number; hint?: 
 	{ key: "setting", label: "Setting", rows: 2, hint: "Where and when the story takes place." },
 ];
 
-function fromMovie(movie: Movie): StoryForm {
-	const s = movie.story;
+function readStory(s: Story | null): StoryForm {
 	return {
 		logline: s?.logline || "",
 		synopsis: s?.synopsis || "",
@@ -57,19 +59,28 @@ function proposalToForm(p: StoryProposal): StoryForm {
 	};
 }
 
-export function StoryStep({ movie, reload }: { movie: Movie; reload: () => Promise<void> }) {
-	const [form, setForm] = useState<StoryForm>(() => fromMovie(movie));
-	const [saving, setSaving] = useState(false);
+export function StoryStep({ movie, reload, patchMovie }: StepContext) {
+	const autosave = useAutosave<StoryForm, Story>(
+		`${movie.id}:story`,
+		movie.story ?? null,
+		{
+			read: readStory,
+			save: (changes, base) =>
+				storyService.upsertStory(movie.id, {
+					...changes,
+					...(changes.synopsis !== undefined ? { fullStory: changes.synopsis } : {}),
+					base,
+				}),
+			onSaved: (story, changes, previous) => {
+				patchMovie((m) => ({ ...m, story }));
+				// Filling or emptying these marks a step as done or not done.
+				if (filledChanged(changes, previous, ["logline", "synopsis"])) void reload();
+			},
+		},
+		readStory(null)
+	);
+	const form = autosave.value;
 	const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
-	const saved = fromMovie(movie);
-	const dirty = (Object.keys(form) as Array<keyof StoryForm>).some((k) => form[k] !== saved[k]);
-
-	// When the saved story changes (after save or accepting AI), show the saved version.
-	const [syncedAt, setSyncedAt] = useState(movie.story?.updatedAt);
-	if (movie.story?.updatedAt !== syncedAt) {
-		setSyncedAt(movie.story?.updatedAt);
-		setForm(fromMovie(movie));
-	}
 
 	const generate = useCallback(() => aiService.generateStory(movie.id), [movie.id]);
 	const proposal = useProposal<StoryProposal>({
@@ -90,20 +101,6 @@ export function StoryStep({ movie, reload }: { movie: Movie; reload: () => Promi
 			.catch(() => undefined);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [movie.id]);
-
-	const save = async () => {
-		setSaving(true);
-		setMessage(null);
-		try {
-			await storyService.upsertStory(movie.id, { ...form, fullStory: form.synopsis });
-			await reload();
-			setMessage({ type: "success", text: "Story saved." });
-		} catch (err) {
-			setMessage({ type: "error", text: errorMessage(err) });
-		} finally {
-			setSaving(false);
-		}
-	};
 
 	const draft = proposal.draft ? proposalToForm(proposal.draft) : null;
 	const updateDraft = (key: keyof StoryForm, value: string) => {
@@ -172,20 +169,21 @@ export function StoryStep({ movie, reload }: { movie: Movie; reload: () => Promi
 				{FIELDS.map((f) => (
 					<label key={f.key} className="ff-field">
 						<span className="ff-label">{f.label}</span>
-						<textarea className="ff-textarea" rows={f.rows} value={form[f.key]} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
+						<textarea className="ff-textarea" rows={f.rows} value={form[f.key]} onChange={(e) => autosave.set({ [f.key]: e.target.value })} />
 						{f.hint && <span className="ff-hint">{f.hint}</span>}
 					</label>
 				))}
 				<div className="ff-row">
-					<button type="button" className="ff-btn ff-btn-primary" onClick={save} disabled={!dirty || saving}>
-						{saving && <span className="ff-spinner" />}
+					<button type="button" className="ff-btn ff-btn-primary" onClick={() => void autosave.flush()} disabled={!autosave.dirty || autosave.state === "saving"}>
+						{autosave.state === "saving" && <span className="ff-spinner" />}
 						Save story
 					</button>
-					{dirty && (
-						<button type="button" className="ff-btn ff-btn-ghost" onClick={() => setForm(saved)}>
+					{autosave.canRevert && (
+						<button type="button" className="ff-btn ff-btn-ghost" onClick={() => autosave.revert()}>
 							Undo changes
 						</button>
 					)}
+					<SaveStatus autosave={autosave} />
 				</div>
 			</div>
 

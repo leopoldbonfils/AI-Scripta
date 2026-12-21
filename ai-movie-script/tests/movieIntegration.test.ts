@@ -296,7 +296,6 @@ test("Phase 4: Movie Management & Studio Dashboard Integration Tests", async (t)
 
 		const updated = await movieService.updateMovie(targetId, {
 			title: "Little Women (Director's Cut)",
-			status: "COMPLETED",
 		});
 
 		assert.strictEqual(capturedMethod, "PUT");

@@ -3,17 +3,19 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FiClock, FiEdit3, FiSave, FiStopCircle, FiZap } from "react-icons/fi";
-import { Movie } from "../../types/movie";
 import { Scene, ScreenplayVersion } from "../../types/screenplay";
 import { PendingProposal, SceneImprovementAction, SceneProposal, ScreenplayWritingJob } from "../../types/ai";
 import { aiService } from "../../services/aiService";
 import { screenplayService } from "../../services/screenplayService";
 import { screenplayWriterService } from "../../services/screenplayWriterService";
+import { filledChanged, textRules, useAutosave } from "../../hooks/useAutosave";
 import { errorMessage, useProposal } from "../../hooks/useProposal";
 import { AIReviewPanel, AIWorking } from "../ai/AIReviewPanel";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Modal } from "../ui/Modal";
 import { Notice } from "../ui/Notice";
+import { SaveStatus } from "../ui/SaveStatus";
+import { StepContext } from "../movie/MovieWorkspace";
 
 const IMPROVE_OPTIONS: Array<{ action: SceneImprovementAction; label: string; hint: string }> = [
 	{ action: "REWRITE", label: "Rewrite", hint: "A fresh version of the same scene" },
@@ -29,17 +31,16 @@ const onlySceneProposals = (items: PendingProposal[]) =>
 	items.filter((p) => p.generationType === "SCENE_GENERATION" || p.generationType === "SCENE_IMPROVEMENT") as PendingProposal<SceneProposal>[];
 const ACTIVE_JOB = ["RUNNING", "QUEUED"];
 
-export function ScreenplayStep({ movie, reload }: { movie: Movie; reload: () => Promise<void> }) {
+type SceneText = { content: string };
+const validateText = textRules<SceneText>({ content: { label: "The scene", max: 200000 } });
+
+export function ScreenplayStep({ movie, reload, patchMovie }: StepContext) {
 	const scenes = useMemo(() => [...(movie.scenes ?? [])].sort((a, b) => a.sceneNumber - b.sceneNumber), [movie.scenes]);
 	const acts = useMemo(() => [...(movie.acts ?? [])].sort((a, b) => a.actNumber - b.actNumber), [movie.acts]);
 
 	const [selectedId, setSelectedId] = useState<string | null>(scenes[0]?.id ?? null);
 	const selected = scenes.find((s) => s.id === selectedId) ?? null;
-	const [text, setText] = useState(selected?.content ?? "");
-	const dirty = !!selected && text !== (selected.content ?? "");
-	const [saving, setSaving] = useState(false);
 	const [message, setMessage] = useState<{ type: "success" | "error" | "info" | "warning"; text: string } | null>(null);
-	const [pendingSwitch, setPendingSwitch] = useState<string | null>(null);
 	const [instructions, setInstructions] = useState("");
 	const [menuOpen, setMenuOpen] = useState(false);
 
@@ -86,6 +87,25 @@ export function ScreenplayStep({ movie, reload }: { movie: Movie; reload: () => 
 		}
 	}, [movie.id]);
 
+	// One entry per scene: switching scenes saves the previous one at once.
+	const editedId = selected?.id ?? "";
+	const autosave = useAutosave<SceneText, Scene>(
+		`${movie.id}:scene-text:${editedId}`,
+		selected,
+		{
+			read: (s) => ({ content: s.content ?? "" }),
+			save: (changes, base) => screenplayService.updateScene(editedId, { ...changes, base }),
+			validate: validateText,
+			onSaved: (saved, changes, previous) => {
+				patchMovie((m) => ({ ...m, scenes: m.scenes?.map((s) => (s.id === saved.id ? { ...s, ...saved } : s)) }));
+				// First text, or all text removed: progress and version history change too.
+				if (filledChanged(changes, previous, ["content"])) void Promise.all([reload(), refreshMain()]);
+			},
+		},
+		{ content: "" }
+	);
+	const text = autosave.value.content;
+
 	const proposal = useProposal<SceneProposal>({
 		generate: () => request.current(),
 		onApplied: async () => {
@@ -112,14 +132,6 @@ export function ScreenplayStep({ movie, reload }: { movie: Movie; reload: () => 
 			.then(setJob)
 			.catch(() => undefined);
 	}, [movie.id]);
-
-	// Keep the editor in sync with the selected scene's saved text.
-	const textKey = `${selectedId}|${selected?.updatedAt ?? ""}`;
-	const [syncedTextKey, setSyncedTextKey] = useState(textKey);
-	if (textKey !== syncedTextKey) {
-		setSyncedTextKey(textKey);
-		setText(selected?.content ?? "");
-	}
 
 	// Show the selected scene's waiting AI draft (if any) in the review panel.
 	const selectedPending = selectedId ? pendingByScene.get(selectedId) : undefined;
@@ -153,35 +165,11 @@ export function ScreenplayStep({ movie, reload }: { movie: Movie; reload: () => 
 		return () => clearInterval(timer);
 	}, [job, movie.id, refreshPending, reload]);
 
-	// Warn before leaving the page with unsaved scene text.
-	useEffect(() => {
-		if (!dirty) return;
-		const handler = (e: BeforeUnloadEvent) => {
-			e.preventDefault();
-		};
-		window.addEventListener("beforeunload", handler);
-		return () => window.removeEventListener("beforeunload", handler);
-	}, [dirty]);
+	const selectScene = (id: string) => setSelectedId(id);
 
-	const selectScene = (id: string) => {
-		if (id === selectedId) return;
-		if (dirty) setPendingSwitch(id);
-		else setSelectedId(id);
-	};
-
-	const save = async () => {
-		if (!selected) return;
-		setSaving(true);
-		setMessage(null);
-		try {
-			await screenplayService.updateScene(selected.id, { content: text });
-			await Promise.all([reload(), refreshMain()]);
-			setMessage({ type: "success", text: `Scene ${selected.sceneNumber} saved.` });
-		} catch (err) {
-			setMessage({ type: "error", text: errorMessage(err) });
-		} finally {
-			setSaving(false);
-		}
+	/** Versions are made from the saved text, so the latest typing has to be in it. */
+	const saveTextFirst = async () => {
+		if (!(await autosave.flush())) throw new Error("Your latest text is not saved yet. Please try again when it is.");
 	};
 
 	const writeScene = () => {
@@ -254,6 +242,7 @@ export function ScreenplayStep({ movie, reload }: { movie: Movie; reload: () => 
 		if (!mainId) return;
 		setVersionBusy(true);
 		try {
+			await saveTextFirst();
 			await screenplayService.saveVersion(mainId, versionSummary.trim() || undefined);
 			setVersionSummary("");
 			setVersions(await screenplayService.getVersions(mainId));
@@ -268,6 +257,7 @@ export function ScreenplayStep({ movie, reload }: { movie: Movie; reload: () => 
 		if (!mainId || !restoreTarget) return;
 		setVersionBusy(true);
 		try {
+			await saveTextFirst();
 			const res = await screenplayService.restoreVersion(mainId, restoreTarget.id);
 			setRestoreTarget(null);
 			setVersionsOpen(false);
@@ -462,7 +452,6 @@ export function ScreenplayStep({ movie, reload }: { movie: Movie; reload: () => 
 								onReject={discardDraft}
 								onRegenerate={() => (kind === "SCENE_IMPROVEMENT" && draft.action ? improve(draft.action) : writeScene())}
 							>
-								{dirty && <Notice type="warning">You have unsaved edits in this scene. Accepting replaces them.</Notice>}
 								{kind === "SCENE_IMPROVEMENT" && draft.originalContent !== undefined ? (
 									<div className="ff-compare">
 										<div className="ff-field">
@@ -521,9 +510,9 @@ export function ScreenplayStep({ movie, reload }: { movie: Movie; reload: () => 
 									</div>
 								</div>
 								<div className="ff-row">
-									{dirty && <span className="ff-small ff-muted">Unsaved changes</span>}
-									<button type="button" className="ff-btn ff-btn-secondary" onClick={save} disabled={!dirty || saving}>
-										{saving ? <span className="ff-spinner" /> : <FiSave />} Save scene
+									<SaveStatus autosave={autosave} />
+									<button type="button" className="ff-btn ff-btn-secondary" onClick={() => void autosave.flush()} disabled={!autosave.dirty || autosave.state === "saving"}>
+										{autosave.state === "saving" ? <span className="ff-spinner" /> : <FiSave />} Save scene
 									</button>
 								</div>
 							</div>
@@ -537,7 +526,7 @@ export function ScreenplayStep({ movie, reload }: { movie: Movie; reload: () => 
 							<textarea
 								className="ff-textarea ff-screenplay-text"
 								value={text}
-								onChange={(e) => setText(e.target.value)}
+								onChange={(e) => autosave.set({ content: e.target.value })}
 								placeholder={`Write scene ${selected.sceneNumber} here, or use "Write this scene with AI".\n\nINT. LOCATION - DAY\n\nAction lines...\n\nCHARACTER\nDialogue...`}
 								aria-label={`Screenplay text for scene ${selected.sceneNumber}`}
 							/>
@@ -556,20 +545,6 @@ export function ScreenplayStep({ movie, reload }: { movie: Movie; reload: () => 
 				onCancel={proposal.cancelConfirmation}
 			>
 				{proposal.confirmation?.message}
-			</ConfirmDialog>
-
-			<ConfirmDialog
-				isOpen={!!pendingSwitch}
-				title="Discard unsaved changes?"
-				confirmLabel="Discard changes"
-				danger
-				onConfirm={() => {
-					setSelectedId(pendingSwitch);
-					setPendingSwitch(null);
-				}}
-				onCancel={() => setPendingSwitch(null)}
-			>
-				This scene has edits that are not saved. Save first if you want to keep them.
 			</ConfirmDialog>
 
 			<Modal isOpen={versionsOpen} onClose={() => setVersionsOpen(false)} title="Version history" maxWidth="720px">

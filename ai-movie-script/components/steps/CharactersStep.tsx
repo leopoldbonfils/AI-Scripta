@@ -2,15 +2,19 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { FiEdit3, FiPlus, FiTrash2, FiZap, FiX } from "react-icons/fi";
-import { Movie } from "../../types/movie";
 import { Character, CreateCharacterInput } from "../../types/character";
 import { CharacterProposalItem, CharactersProposal } from "../../types/ai";
 import { aiService } from "../../services/aiService";
 import { characterService } from "../../services/characterService";
+import { textRules, useAutosave } from "../../hooks/useAutosave";
 import { errorMessage, useProposal } from "../../hooks/useProposal";
+import { discardAutosaves } from "../../lib/autosave";
+import { useDraft } from "../../lib/drafts";
 import { AIReviewPanel, AIWorking } from "../ai/AIReviewPanel";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Notice } from "../ui/Notice";
+import { SaveStatus } from "../ui/SaveStatus";
+import { StepContext } from "../movie/MovieWorkspace";
 
 /** The fields shown to writers. "Motivation" is stored in the character's `goals`. */
 const CHARACTER_FIELDS: Array<{ key: keyof CreateCharacterInput; label: string; multiline?: boolean }> = [
@@ -22,7 +26,9 @@ const CHARACTER_FIELDS: Array<{ key: keyof CreateCharacterInput; label: string; 
 	{ key: "description", label: "Description", multiline: true },
 ];
 
-const EMPTY: CreateCharacterInput = { name: "", role: "", age: "", personality: "", background: "", goals: "", description: "" };
+type CharacterForm = { name: string; role: string; age: string; personality: string; background: string; goals: string; description: string };
+
+const EMPTY: CharacterForm = { name: "", role: "", age: "", personality: "", background: "", goals: "", description: "" };
 
 function CharacterFields({
 	value,
@@ -62,7 +68,7 @@ function CharacterFields({
 	);
 }
 
-function toInput(c: Character | CreateCharacterInput): CreateCharacterInput {
+function readCharacter(c: Character): CharacterForm {
 	return {
 		name: c.name,
 		role: c.role ?? "",
@@ -74,14 +80,52 @@ function toInput(c: Character | CreateCharacterInput): CreateCharacterInput {
 	};
 }
 
-export function CharactersStep({ movie, reload }: { movie: Movie; reload: () => Promise<void> }) {
+const validateCharacter = textRules<CharacterForm>({ name: { label: "The name", required: true, max: 100 } });
+
+/** Edits one character. Changes save by themselves; Cancel puts the original text back. */
+function CharacterEditor({ movieId, character, patchMovie, onClose }: { movieId: string; character: Character; onClose: () => void } & Pick<StepContext, "patchMovie">) {
+	const autosave = useAutosave<CharacterForm, Character>(
+		`${movieId}:character:${character.id}`,
+		character,
+		{
+			read: readCharacter,
+			save: (changes, base) => characterService.updateCharacter(character.id, { ...changes, base }),
+			validate: validateCharacter,
+			onSaved: (saved) => patchMovie((m) => ({ ...m, characters: m.characters?.map((c) => (c.id === saved.id ? saved : c)) })),
+		},
+		EMPTY
+	);
+	return (
+		<div className="ff-card ff-stack">
+			<CharacterFields value={autosave.value} onChange={(patch) => autosave.set(patch as Partial<CharacterForm>)} />
+			<div className="ff-row">
+				<button type="button" className="ff-btn ff-btn-primary ff-btn-sm" onClick={async () => (await autosave.flush()) && onClose()}>
+					Save
+				</button>
+				<button
+					type="button"
+					className="ff-btn ff-btn-ghost ff-btn-sm"
+					onClick={() => {
+						autosave.revert();
+						onClose();
+					}}
+				>
+					Cancel
+				</button>
+				<SaveStatus autosave={autosave} />
+			</div>
+		</div>
+	);
+}
+
+export function CharactersStep({ movie, reload, patchMovie }: StepContext) {
 	const characters = movie.characters ?? [];
 	const existingNames = new Set(characters.map((c) => c.name.trim().toLowerCase()));
 	const [message, setMessage] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
 	const [editingId, setEditingId] = useState<string | null>(null);
-	const [editForm, setEditForm] = useState<CreateCharacterInput>(EMPTY);
-	const [adding, setAdding] = useState(false);
-	const [addForm, setAddForm] = useState<CreateCharacterInput>(EMPTY);
+	// The new character's text while it is being written; null when the form is closed.
+	const [addForm, setAddForm] = useDraft<CharacterForm>(`${movie.id}:new-character`);
+	const adding = addForm !== null;
 	const [busy, setBusy] = useState(false);
 	const [toDelete, setToDelete] = useState<Character | null>(null);
 	const [count, setCount] = useState(4);
@@ -126,18 +170,10 @@ export function CharactersStep({ movie, reload }: { movie: Movie; reload: () => 
 		}
 	};
 
-	const saveEdit = async (id: string) => {
-		if (!editForm.name.trim()) return setMessage({ type: "error", text: "A character needs a name." });
-		if (await run(() => characterService.updateCharacter(id, { ...editForm, name: editForm.name.trim() }), "Character saved.")) {
-			setEditingId(null);
-		}
-	};
-
 	const saveNew = async () => {
-		if (!addForm.name.trim()) return setMessage({ type: "error", text: "A character needs a name." });
+		if (!addForm?.name.trim()) return setMessage({ type: "error", text: "A character needs a name." });
 		if (await run(() => characterService.createCharacter(movie.id, { ...addForm, name: addForm.name.trim() }), "Character added.")) {
-			setAdding(false);
-			setAddForm(EMPTY);
+			setAddForm(null);
 		}
 	};
 
@@ -177,7 +213,7 @@ export function CharactersStep({ movie, reload }: { movie: Movie; reload: () => 
 						))}
 					</select>
 				</label>
-				<button type="button" className="ff-btn ff-btn-secondary" onClick={() => setAdding(true)} disabled={adding}>
+				<button type="button" className="ff-btn ff-btn-secondary" onClick={() => setAddForm(EMPTY)} disabled={adding}>
 					<FiPlus /> Add a character yourself
 				</button>
 			</div>
@@ -213,16 +249,16 @@ export function CharactersStep({ movie, reload }: { movie: Movie; reload: () => 
 				</AIReviewPanel>
 			)}
 
-			{adding && (
+			{addForm && (
 				<div className="ff-card ff-stack">
 					<h3 className="ff-h3">New character</h3>
-					<CharacterFields value={addForm} onChange={(patch) => setAddForm({ ...addForm, ...patch })} />
+					<CharacterFields value={addForm} onChange={(patch) => setAddForm({ ...addForm, ...(patch as Partial<CharacterForm>) })} />
 					<div className="ff-row">
 						<button type="button" className="ff-btn ff-btn-primary" onClick={saveNew} disabled={busy}>
 							{busy && <span className="ff-spinner" />}
 							Add character
 						</button>
-						<button type="button" className="ff-btn ff-btn-ghost" onClick={() => setAdding(false)}>
+						<button type="button" className="ff-btn ff-btn-ghost" onClick={() => setAddForm(null)}>
 							Cancel
 						</button>
 					</div>
@@ -238,17 +274,7 @@ export function CharactersStep({ movie, reload }: { movie: Movie; reload: () => 
 				<div className="ff-char-grid">
 					{characters.map((c) =>
 						editingId === c.id ? (
-							<div key={c.id} className="ff-card ff-stack">
-								<CharacterFields value={editForm} onChange={(patch) => setEditForm({ ...editForm, ...patch })} />
-								<div className="ff-row">
-									<button type="button" className="ff-btn ff-btn-primary ff-btn-sm" onClick={() => saveEdit(c.id)} disabled={busy}>
-										Save
-									</button>
-									<button type="button" className="ff-btn ff-btn-ghost ff-btn-sm" onClick={() => setEditingId(null)}>
-										Cancel
-									</button>
-								</div>
-							</div>
+							<CharacterEditor key={c.id} movieId={movie.id} character={c} patchMovie={patchMovie} onClose={() => setEditingId(null)} />
 						) : (
 							<article key={c.id} className="ff-card">
 								<div className="ff-row-between">
@@ -257,10 +283,7 @@ export function CharactersStep({ movie, reload }: { movie: Movie; reload: () => 
 										<button
 											type="button"
 											className="ff-btn ff-btn-ghost ff-btn-sm"
-											onClick={() => {
-												setEditingId(c.id);
-												setEditForm(toInput(c));
-											}}
+											onClick={() => setEditingId(c.id)}
 											aria-label={`Edit ${c.name}`}
 										>
 											<FiEdit3 />
@@ -304,7 +327,10 @@ export function CharactersStep({ movie, reload }: { movie: Movie; reload: () => 
 				danger
 				busy={busy}
 				onConfirm={async () => {
-					if (toDelete && (await run(() => characterService.deleteCharacter(toDelete.id), `${toDelete.name} removed.`))) setToDelete(null);
+					if (toDelete && (await run(() => characterService.deleteCharacter(toDelete.id), `${toDelete.name} removed.`))) {
+						discardAutosaves(`${movie.id}:character:${toDelete.id}`);
+						setToDelete(null);
+					}
 				}}
 				onCancel={() => setToDelete(null)}
 			>

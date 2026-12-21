@@ -2,7 +2,7 @@
  * Movie Domain Types
  */
 
-import { PaginationParams } from "./api";
+import { EditBase, PaginationParams } from "./api";
 import { Story } from "./story";
 import { Character } from "./character";
 import { StoryAct, Scene, Screenplay } from "./screenplay";
@@ -90,13 +90,15 @@ export interface CreateMovieInput {
 	coverImage?: string;
 }
 
-export type UpdateMovieInput = Partial<CreateMovieInput>;
+/** Status is not editable: the backend derives it from the movie's content. */
+export type UpdateMovieInput = Partial<Omit<CreateMovieInput, "status">> & EditBase;
 
 export interface MovieQueryParams extends PaginationParams {
 	search?: string;
 	genre?: string;
 	tone?: string;
-	status?: MovieStatus;
+	/** One status, or several separated by commas. */
+	status?: string;
 	sortBy?: "createdAt" | "updatedAt" | "title";
 	sortOrder?: "asc" | "desc";
 }

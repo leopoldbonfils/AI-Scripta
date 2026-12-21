@@ -2,15 +2,19 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FiArrowDown, FiArrowUp, FiEdit3, FiPlus, FiTrash2, FiZap, FiX } from "react-icons/fi";
-import { Movie } from "../../types/movie";
 import { Scene, StoryAct } from "../../types/screenplay";
 import { OutlineProposal } from "../../types/ai";
 import { aiService } from "../../services/aiService";
 import { screenplayService } from "../../services/screenplayService";
+import { textRules, useAutosave } from "../../hooks/useAutosave";
 import { errorMessage, useProposal } from "../../hooks/useProposal";
+import { discardAutosaves } from "../../lib/autosave";
+import { useDraft } from "../../lib/drafts";
 import { AIReviewPanel, AIWorking } from "../ai/AIReviewPanel";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Notice } from "../ui/Notice";
+import { SaveStatus } from "../ui/SaveStatus";
+import { StepContext } from "../movie/MovieWorkspace";
 import { TIMES_OF_DAY } from "../../lib/workflowOptions";
 
 type SceneForm = {
@@ -86,18 +90,112 @@ function SceneFields({ value, onChange, acts }: { value: SceneForm; onChange: (p
 	);
 }
 
-export function OutlineStep({ movie, reload }: { movie: Movie; reload: () => Promise<void> }) {
+const emptyScene = (actId: string): SceneForm => ({ title: "", location: "", timeOfDay: "", description: "", characters: "", actId });
+
+const validateScene = textRules<SceneForm>({
+	title: { label: "The scene title", required: true, max: 200 },
+	location: { label: "The location", max: 300 },
+	description: { label: "What happens", max: 5000 },
+});
+
+/** Edits one outline scene. Changes save by themselves; Cancel puts the original back. */
+function SceneEditor({ scene, acts, reload, patchMovie, onClose }: { scene: Scene; acts: StoryAct[]; onClose: () => void } & Omit<StepContext, "movie">) {
+	const autosave = useAutosave<SceneForm, Scene>(
+		`${scene.movieId}:scene:${scene.id}`,
+		scene,
+		{
+			read: sceneToForm,
+			save: ({ characters, actId, ...text }, base) =>
+				screenplayService.updateScene(scene.id, {
+					...text,
+					...(characters !== undefined ? { characters: splitNames(characters) } : {}),
+					...(actId !== undefined ? { actId: actId || null } : {}),
+					base,
+				}),
+			validate: validateScene,
+			onSaved: (saved, changes) => {
+				patchMovie((m) => ({ ...m, scenes: m.scenes?.map((s) => (s.id === saved.id ? { ...s, ...saved } : s)) }));
+				if (changes.actId !== undefined) void reload(); // moving to another act renumbers the film
+			},
+		},
+		emptyScene("")
+	);
+	return (
+		<div className="ff-stack">
+			<SceneFields value={autosave.value} acts={acts} onChange={autosave.set} />
+			<div className="ff-row">
+				<button type="button" className="ff-btn ff-btn-primary ff-btn-sm" onClick={async () => (await autosave.flush()) && onClose()}>
+					Save scene
+				</button>
+				<button
+					type="button"
+					className="ff-btn ff-btn-ghost ff-btn-sm"
+					onClick={() => {
+						autosave.revert();
+						onClose();
+					}}
+				>
+					Cancel
+				</button>
+				<SaveStatus autosave={autosave} />
+			</div>
+		</div>
+	);
+}
+
+type ActForm = { title: string; description: string };
+const validateAct = textRules<ActForm>({ title: { label: "The act title", required: true, max: 100 } });
+
+function ActEditor({ act, patchMovie, onClose }: { act: StoryAct; onClose: () => void } & Pick<StepContext, "patchMovie">) {
+	const autosave = useAutosave<ActForm, StoryAct>(
+		`${act.movieId}:act:${act.id}`,
+		act,
+		{
+			read: (a) => ({ title: a.title, description: a.description ?? "" }),
+			save: (changes, base) => screenplayService.updateAct(act.id, { ...changes, base }),
+			validate: validateAct,
+			onSaved: (saved) => patchMovie((m) => ({ ...m, acts: m.acts?.map((a) => (a.id === saved.id ? { ...a, ...saved } : a)) })),
+		},
+		{ title: "", description: "" }
+	);
+	return (
+		<div className="ff-stack" style={{ gap: 8 }}>
+			<input className="ff-input" value={autosave.value.title} onChange={(e) => autosave.set({ title: e.target.value })} aria-label="Act title" />
+			<textarea className="ff-textarea" rows={2} value={autosave.value.description} onChange={(e) => autosave.set({ description: e.target.value })} aria-label="Act description" />
+			<div className="ff-row">
+				<button type="button" className="ff-btn ff-btn-primary ff-btn-sm" onClick={async () => (await autosave.flush()) && onClose()}>
+					Save act
+				</button>
+				<button
+					type="button"
+					className="ff-btn ff-btn-ghost ff-btn-sm"
+					onClick={() => {
+						autosave.revert();
+						onClose();
+					}}
+				>
+					Cancel
+				</button>
+				<SaveStatus autosave={autosave} />
+			</div>
+		</div>
+	);
+}
+
+export function OutlineStep({ movie, reload, patchMovie }: StepContext) {
 	const acts = useMemo(() => [...(movie.acts ?? [])].sort((a, b) => a.actNumber - b.actNumber), [movie.acts]);
 	const scenes = useMemo(() => [...(movie.scenes ?? [])].sort((a, b) => a.sceneNumber - b.sceneNumber), [movie.scenes]);
 	const writtenCount = scenes.filter((s) => s.content?.trim()).length;
 
 	const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 	const [busy, setBusy] = useState(false);
-	const [editingSceneId, setEditingSceneId] = useState<string | null>(null);
-	const [sceneForm, setSceneForm] = useState<SceneForm | null>(null);
-	const [addingToAct, setAddingToAct] = useState<string | null>(null);
+	// While a scene is edited it stays listed under the act it was opened in, even if its Act
+	// field changes; it moves when the editor closes.
+	const [editingScene, setEditingScene] = useState<{ id: string; actId: string | null } | null>(null);
+	// The new scene's text while it is being written, and the act whose form is open.
+	const [newScene, setNewScene] = useDraft<{ openIn: string; form: SceneForm }>(`${movie.id}:new-scene`);
+	const sceneForm = newScene?.form;
 	const [editingActId, setEditingActId] = useState<string | null>(null);
-	const [actForm, setActForm] = useState({ title: "", description: "" });
 	const [sceneToDelete, setSceneToDelete] = useState<Scene | null>(null);
 
 	const generate = useCallback(() => aiService.generateOutline(movie.id), [movie.id]);
@@ -149,13 +247,6 @@ export function OutlineStep({ movie, reload }: { movie: Movie; reload: () => Pro
 		actId: f.actId || null,
 	});
 
-	const saveScene = async (scene: Scene) => {
-		if (!sceneForm?.title.trim()) return setMessage({ type: "error", text: "A scene needs a title." });
-		const movedTo = sceneForm.actId !== (scene.actId ?? "") ? (acts.find((a) => a.id === sceneForm.actId)?.title ?? "Scenes without an act") : null;
-		const success = movedTo ? `Scene moved to ${movedTo}.` : "Scene saved.";
-		if (await run(() => screenplayService.updateScene(scene.id, formToInput(sceneForm)), success)) setEditingSceneId(null);
-	};
-
 	const addScene = async () => {
 		if (!sceneForm?.title.trim()) return setMessage({ type: "error", text: "A scene needs a title." });
 		// New scenes go at the end of their act (or the end of the film).
@@ -167,7 +258,7 @@ export function OutlineStep({ movie, reload }: { movie: Movie; reload: () => Pro
 			order.splice(insertAfter, 0, created.id);
 			await screenplayService.reorderScenes(movie.id, order);
 		}, "Scene added.");
-		if (ok) setAddingToAct(null);
+		if (ok) setNewScene(null);
 	};
 
 	// Up/down swaps with the neighbouring scene in the same act; the Act field moves a scene between acts.
@@ -187,17 +278,11 @@ export function OutlineStep({ movie, reload }: { movie: Movie; reload: () => Pro
 			"Act added."
 		);
 
-	const saveAct = async (actId: string) => {
-		if (!actForm.title.trim()) return setMessage({ type: "error", text: "An act needs a title." });
-		if (await run(() => screenplayService.updateAct(actId, { title: actForm.title.trim(), description: actForm.description.trim() || undefined }), "Act saved.")) {
-			setEditingActId(null);
-		}
-	};
-
+	const shownIn = (s: Scene) => (s.id === editingScene?.id ? editingScene.actId : s.actId);
 	const groups: Array<{ act: StoryAct | null; scenes: Scene[] }> = [
-		...acts.map((act) => ({ act, scenes: scenes.filter((s) => s.actId === act.id) })),
-		...(scenes.some((s) => !s.actId || !acts.some((a) => a.id === s.actId))
-			? [{ act: null, scenes: scenes.filter((s) => !s.actId || !acts.some((a) => a.id === s.actId)) }]
+		...acts.map((act) => ({ act, scenes: scenes.filter((s) => shownIn(s) === act.id) })),
+		...(scenes.some((s) => !acts.some((a) => a.id === shownIn(s)))
+			? [{ act: null, scenes: scenes.filter((s) => !acts.some((a) => a.id === shownIn(s))) }]
 			: []),
 	];
 
@@ -212,8 +297,6 @@ export function OutlineStep({ movie, reload }: { movie: Movie; reload: () => Pro
 		if (!draft) return;
 		proposal.setDraft({ acts: draft.acts.map((a, i) => (i !== ai ? a : { ...a, scenes: a.scenes.filter((_, j) => j !== si) })) });
 	};
-
-	const newSceneForm = (actId: string): SceneForm => ({ title: "", location: "", timeOfDay: "", description: "", characters: "", actId });
 
 	return (
 		<div className="ff-stack">
@@ -291,18 +374,7 @@ export function OutlineStep({ movie, reload }: { movie: Movie; reload: () => Pro
 					<section key={act?.id ?? "unassigned"} className="ff-act">
 						<div className="ff-act-head">
 							{act && editingActId === act.id ? (
-								<div className="ff-stack" style={{ gap: 8 }}>
-									<input className="ff-input" value={actForm.title} onChange={(e) => setActForm({ ...actForm, title: e.target.value })} aria-label="Act title" />
-									<textarea className="ff-textarea" rows={2} value={actForm.description} onChange={(e) => setActForm({ ...actForm, description: e.target.value })} aria-label="Act description" />
-									<div className="ff-row">
-										<button type="button" className="ff-btn ff-btn-primary ff-btn-sm" onClick={() => saveAct(act.id)} disabled={busy}>
-											Save act
-										</button>
-										<button type="button" className="ff-btn ff-btn-ghost ff-btn-sm" onClick={() => setEditingActId(null)}>
-											Cancel
-										</button>
-									</div>
-								</div>
+								<ActEditor act={act} patchMovie={patchMovie} onClose={() => setEditingActId(null)} />
 							) : (
 								<div className="ff-row-between">
 									<div>
@@ -314,10 +386,7 @@ export function OutlineStep({ movie, reload }: { movie: Movie; reload: () => Pro
 											<button
 												type="button"
 												className="ff-btn ff-btn-ghost ff-btn-sm"
-												onClick={() => {
-													setEditingActId(act.id);
-													setActForm({ title: act.title, description: act.description ?? "" });
-												}}
+												onClick={() => setEditingActId(act.id)}
 												aria-label={`Edit ${act.title}`}
 											>
 												<FiEdit3 />
@@ -327,7 +396,7 @@ export function OutlineStep({ movie, reload }: { movie: Movie; reload: () => Pro
 												className="ff-btn ff-btn-ghost ff-btn-sm"
 												disabled={groupScenes.length > 0 || busy}
 												title={groupScenes.length ? "Move or delete this act's scenes first" : "Delete act"}
-												onClick={() => run(() => screenplayService.deleteAct(act.id), "Act deleted.")}
+												onClick={async () => (await run(() => screenplayService.deleteAct(act.id), "Act deleted.")) && discardAutosaves(`${movie.id}:act:${act.id}`)}
 												aria-label={`Delete ${act.title}`}
 											>
 												<FiTrash2 />
@@ -339,20 +408,10 @@ export function OutlineStep({ movie, reload }: { movie: Movie; reload: () => Pro
 						</div>
 
 						{groupScenes.map((scene, index) => {
-							return editingSceneId === scene.id && sceneForm ? (
+							return editingScene?.id === scene.id ? (
 								<div key={scene.id} className="ff-scene-row" style={{ gridTemplateColumns: "44px 1fr" }}>
 									<span className="ff-scene-num">{scene.sceneNumber}</span>
-									<div className="ff-stack">
-										<SceneFields value={sceneForm} acts={acts} onChange={(patch) => setSceneForm({ ...sceneForm, ...patch })} />
-										<div className="ff-row">
-											<button type="button" className="ff-btn ff-btn-primary ff-btn-sm" onClick={() => saveScene(scene)} disabled={busy}>
-												Save scene
-											</button>
-											<button type="button" className="ff-btn ff-btn-ghost ff-btn-sm" onClick={() => setEditingSceneId(null)}>
-												Cancel
-											</button>
-										</div>
-									</div>
+									<SceneEditor scene={scene} acts={acts} reload={reload} patchMovie={patchMovie} onClose={() => setEditingScene(null)} />
 								</div>
 							) : (
 								<div key={scene.id} className="ff-scene-row">
@@ -376,10 +435,7 @@ export function OutlineStep({ movie, reload }: { movie: Movie; reload: () => Pro
 										<button
 											type="button"
 											className="ff-btn ff-btn-ghost ff-btn-sm"
-											onClick={() => {
-												setEditingSceneId(scene.id);
-												setSceneForm(sceneToForm(scene));
-											}}
+											onClick={() => setEditingScene({ id: scene.id, actId: scene.actId })}
 											aria-label={`Edit scene ${scene.sceneNumber}`}
 										>
 											<FiEdit3 />
@@ -394,14 +450,14 @@ export function OutlineStep({ movie, reload }: { movie: Movie; reload: () => Pro
 
 						{act && (
 							<div style={{ padding: "10px 16px" }}>
-								{addingToAct === act.id && sceneForm ? (
+								{newScene?.openIn === act.id ? (
 									<div className="ff-stack">
-										<SceneFields value={sceneForm} acts={acts} onChange={(patch) => setSceneForm({ ...sceneForm, ...patch })} />
+										<SceneFields value={newScene.form} acts={acts} onChange={(patch) => setNewScene({ ...newScene, form: { ...newScene.form, ...patch } })} />
 										<div className="ff-row">
 											<button type="button" className="ff-btn ff-btn-primary ff-btn-sm" onClick={addScene} disabled={busy}>
 												Add scene
 											</button>
-											<button type="button" className="ff-btn ff-btn-ghost ff-btn-sm" onClick={() => setAddingToAct(null)}>
+											<button type="button" className="ff-btn ff-btn-ghost ff-btn-sm" onClick={() => setNewScene(null)}>
 												Cancel
 											</button>
 										</div>
@@ -410,10 +466,7 @@ export function OutlineStep({ movie, reload }: { movie: Movie; reload: () => Pro
 									<button
 										type="button"
 										className="ff-btn ff-btn-ghost ff-btn-sm"
-										onClick={() => {
-											setAddingToAct(act.id);
-											setSceneForm(newSceneForm(act.id));
-										}}
+										onClick={() => setNewScene({ openIn: act.id, form: emptyScene(act.id) })}
 									>
 										<FiPlus /> Add scene to {act.title}
 									</button>
@@ -448,7 +501,10 @@ export function OutlineStep({ movie, reload }: { movie: Movie; reload: () => Pro
 				danger
 				busy={busy}
 				onConfirm={async () => {
-					if (sceneToDelete && (await run(() => screenplayService.deleteScene(sceneToDelete.id), "Scene deleted."))) setSceneToDelete(null);
+					if (sceneToDelete && (await run(() => screenplayService.deleteScene(sceneToDelete.id), "Scene deleted."))) {
+						discardAutosaves(`${movie.id}:scene:${sceneToDelete.id}`);
+						setSceneToDelete(null);
+					}
 				}}
 				onCancel={() => setSceneToDelete(null)}
 			>

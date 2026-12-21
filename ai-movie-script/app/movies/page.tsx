@@ -7,69 +7,72 @@ import { WelcomeHeader } from "../../components/dashboard/WelcomeHeader";
 import { CreateMovieCard } from "../../components/dashboard/CreateMovieCard";
 import { MovieCard } from "../../components/dashboard/MovieCard";
 import { Modal } from "../../components/ui/Modal";
-import { MovieStatus } from "../../types/movie";
 import { FiAlertCircle, FiRefreshCw, FiSearch, FiFilm } from "react-icons/fi";
 import Link from "next/link";
 
 type StatusFilter = "ALL" | "IN_PROGRESS" | "COMPLETED" | "IDEA";
 
+const PAGE_SIZE = 12;
+const SEARCH_DELAY_MS = 300;
+
+const STATUS_QUERY: Record<StatusFilter, string | undefined> = {
+	ALL: undefined,
+	IN_PROGRESS: "STORY,OUTLINE,SCRIPT",
+	COMPLETED: "COMPLETED",
+	IDEA: "IDEA",
+};
+
+/** Search, filter and page live in the address bar, so Back and reload return to the same place. */
+function setListQuery(changes: Record<string, string | null>) {
+	const params = new URLSearchParams(window.location.search);
+	for (const [key, value] of Object.entries(changes)) {
+		if (value) params.set(key, value);
+		else params.delete(key);
+	}
+	const query = params.toString();
+	window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+}
+
 function MyMoviesContent() {
 	const searchParams = useSearchParams();
-	const { movies, stats, isLoading, error, fetchMovies, deleteMovie } = useMovies({
-		autoFetch: true,
-	});
+	const searchQuery = searchParams?.get("search") ?? "";
+	const statusParam = searchParams?.get("status") ?? "";
+	const statusFilter: StatusFilter = statusParam in STATUS_QUERY ? (statusParam as StatusFilter) : "ALL";
+	const page = Math.max(1, Number.parseInt(searchParams?.get("page") ?? "1", 10) || 1);
 
-	const [searchQuery, setSearchQuery] = useState("");
-	const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
+	// Wait for a typing pause before searching on the server.
+	const [debouncedSearch, setDebouncedSearch] = useState(searchQuery);
+	useEffect(() => {
+		const timer = setTimeout(() => setDebouncedSearch(searchQuery), SEARCH_DELAY_MS);
+		return () => clearTimeout(timer);
+	}, [searchQuery]);
+
+	const query = useMemo(
+		() => ({ page, limit: PAGE_SIZE, search: debouncedSearch.trim() || undefined, status: STATUS_QUERY[statusFilter] }),
+		[page, debouncedSearch, statusFilter]
+	);
+	const { movies, pagination, stats, isLoading, error, fetchMovies, deleteMovie } = useMovies({
+		autoFetch: true,
+		initialParams: query,
+	});
+	const total = pagination?.total ?? movies.length;
+	const totalPages = pagination?.totalPages ?? 1;
+
+	// The page no longer exists, e.g. after deleting the last movie on it.
+	useEffect(() => {
+		if (!isLoading && pagination && page > pagination.totalPages) {
+			setListQuery({ page: pagination.totalPages > 1 ? String(pagination.totalPages) : null });
+		}
+	}, [isLoading, pagination, page]);
+
+	const goToPage = (next: number) => {
+		setListQuery({ page: next > 1 ? String(next) : null });
+		document.getElementById("my-movies")?.scrollIntoView({ block: "start" });
+	};
+
 	const [deleteModalId, setDeleteModalId] = useState<string | null>(null);
 	const [isDeleting, setIsDeleting] = useState<boolean>(false);
 	const [deleteError, setDeleteError] = useState<string | null>(null);
-
-	// Sync search from URL
-	useEffect(() => {
-		const q = searchParams ? searchParams.get("search") || "" : "";
-		setSearchQuery(q);
-	}, [searchParams]);
-
-	// Listen to Header search change events
-	useEffect(() => {
-		const handleSearchChange = () => {
-			const params = new URLSearchParams(window.location.search);
-			setSearchQuery(params.get("search") || "");
-		};
-
-		window.addEventListener("moviesSearchChanged", handleSearchChange);
-		window.addEventListener("popstate", handleSearchChange);
-		return () => {
-			window.removeEventListener("moviesSearchChanged", handleSearchChange);
-			window.removeEventListener("popstate", handleSearchChange);
-		};
-	}, []);
-
-	// Filter movies by search query and status tab
-	const filteredMovies = useMemo(() => {
-		return movies.filter((movie) => {
-			// Search filter
-			const query = searchQuery.trim().toLowerCase();
-			const matchesSearch =
-				!query ||
-				movie.title.toLowerCase().includes(query) ||
-				(movie.genre && movie.genre.toLowerCase().includes(query)) ||
-				(movie.description && movie.description.toLowerCase().includes(query));
-
-			// Status filter
-			let matchesStatus = true;
-			if (statusFilter === "COMPLETED") {
-				matchesStatus = movie.status === "COMPLETED";
-			} else if (statusFilter === "IN_PROGRESS") {
-				matchesStatus = movie.status !== "COMPLETED" && movie.status !== "IDEA";
-			} else if (statusFilter === "IDEA") {
-				matchesStatus = movie.status === "IDEA";
-			}
-
-			return matchesSearch && matchesStatus;
-		});
-	}, [movies, searchQuery, statusFilter]);
 
 	const movieToDelete = movies.find((m) => m.id === deleteModalId);
 
@@ -80,6 +83,7 @@ function MyMoviesContent() {
 		try {
 			await deleteMovie(deleteModalId);
 			setDeleteModalId(null);
+			void fetchMovies(); // fill the gap with the next movie
 		} catch (err: unknown) {
 			setDeleteError(
 				err instanceof Error ? err.message : "Failed to delete movie project."
@@ -89,14 +93,7 @@ function MyMoviesContent() {
 		}
 	};
 
-	const clearSearch = () => {
-		setSearchQuery("");
-		const params = new URLSearchParams(window.location.search);
-		params.delete("search");
-		const newUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
-		window.history.replaceState(null, "", newUrl);
-		window.dispatchEvent(new Event("moviesSearchChanged"));
-	};
+	const clearSearch = () => setListQuery({ search: null, page: null });
 
 	return (
 		<div className="movies-page-container">
@@ -149,7 +146,7 @@ function MyMoviesContent() {
 			<CreateMovieCard />
 
 			{/* My Movies Section */}
-			<section className="movies-section" style={{ marginTop: "32px" }}>
+			<section id="my-movies" className="movies-section" style={{ marginTop: "32px" }}>
 				<div
 					className="movies-section-header"
 					style={{
@@ -171,7 +168,7 @@ function MyMoviesContent() {
 								borderRadius: "12px",
 							}}
 						>
-							{filteredMovies.length} project{filteredMovies.length === 1 ? "" : "s"}
+							{total} project{total === 1 ? "" : "s"}
 						</span>
 					</div>
 
@@ -196,7 +193,7 @@ function MyMoviesContent() {
 							<button
 								key={tab.id}
 								type="button"
-								onClick={() => setStatusFilter(tab.id)}
+								onClick={() => setListQuery({ status: tab.id === "ALL" ? null : tab.id, page: null })}
 								style={{
 									border: "none",
 									background: statusFilter === tab.id ? "#ffffff" : "transparent",
@@ -276,7 +273,7 @@ function MyMoviesContent() {
 							/>
 						))}
 					</div>
-				) : filteredMovies.length === 0 ? (
+				) : movies.length === 0 && error ? null : movies.length === 0 ? (
 					/* Empty States */
 					searchQuery || statusFilter !== "ALL" ? (
 						<div
@@ -293,10 +290,7 @@ function MyMoviesContent() {
 							</p>
 							<button
 								type="button"
-								onClick={() => {
-									clearSearch();
-									setStatusFilter("ALL");
-								}}
+								onClick={() => setListQuery({ search: null, status: null, page: null })}
 								style={{
 									padding: "8px 18px",
 									borderRadius: "20px",
@@ -380,8 +374,8 @@ function MyMoviesContent() {
 					)
 				) : (
 					/* Real Movies Grid */
-					<div className="movies-cards-grid">
-						{filteredMovies.map((movie) => (
+					<div className="movies-cards-grid" aria-busy={isLoading} style={{ opacity: isLoading ? 0.6 : 1 }}>
+						{movies.map((movie) => (
 							<MovieCard
 								key={movie.id}
 								movie={movie}
@@ -390,6 +384,20 @@ function MyMoviesContent() {
 							/>
 						))}
 					</div>
+				)}
+
+				{totalPages > 1 && movies.length > 0 && (
+					<nav className="ff-row" aria-label="Movie list pages" style={{ justifyContent: "center", marginTop: 24 }}>
+						<button type="button" className="ff-btn ff-btn-secondary ff-btn-sm" onClick={() => goToPage(page - 1)} disabled={page <= 1 || isLoading}>
+							Previous
+						</button>
+						<span className="ff-small ff-muted" aria-live="polite">
+							Page {page} of {totalPages}
+						</span>
+						<button type="button" className="ff-btn ff-btn-secondary ff-btn-sm" onClick={() => goToPage(page + 1)} disabled={page >= totalPages || isLoading}>
+							Next
+						</button>
+					</nav>
 				)}
 			</section>
 

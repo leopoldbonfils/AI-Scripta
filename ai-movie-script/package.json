@@ -8,10 +8,10 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "test": "jiti tests/apiClient.test.ts && jiti tests/authIntegration.test.ts && jiti tests/movieIntegration.test.ts && jiti tests/workflowClient.test.ts && jiti tests/hardeningIntegration.test.ts"
+    "test": "jiti tests/apiClient.test.ts && jiti tests/authIntegration.test.ts && jiti tests/movieIntegration.test.ts && jiti tests/workflowClient.test.ts && jiti tests/hardeningIntegration.test.ts && jiti tests/autosave.test.ts && jiti tests/session.test.ts"
   },
   "dependencies": {
-    "next": "16.3.6",
+    "next": "16.5.3",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "react-icons": "^5.5.0"
@@ -22,7 +22,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.3.6",
+    "eslint-config-next": "16.5.3",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

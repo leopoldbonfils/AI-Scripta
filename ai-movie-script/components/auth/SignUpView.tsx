@@ -4,7 +4,6 @@ import { useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FiUser, FiMail, FiLock, FiUserPlus, FiAlertCircle } from "react-icons/fi";
-import { FcGoogle } from "react-icons/fc";
 import { useAuth } from "./AuthProvider";
 import { extractErrorMessage } from "../../lib/utils";
 
@@ -218,28 +217,6 @@ function SignUpViewContent() {
 						>
 							<FiUserPlus size={17} />
 							<span>{loading ? "Creating Account..." : "Sign Up"}</span>
-						</button>
-
-						{/* Divider */}
-						<div className="signup-divider">
-							<span>or</span>
-						</div>
-
-						{/* Continue with Google */}
-						<button
-							type="button"
-							disabled={loading}
-							onClick={() => router.push(destination)}
-							className="signup-social-btn"
-							style={{
-								display: "flex",
-								alignItems: "center",
-								justifyContent: "center",
-								gap: "8px",
-							}}
-						>
-							<FcGoogle size={18} />
-							<span>Continue with Google</span>
 						</button>
 
 						{/* Already have an account */}

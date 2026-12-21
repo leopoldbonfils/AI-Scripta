@@ -2,7 +2,7 @@
  * Character Domain Types
  */
 
-import { PaginationParams } from "./api";
+import { EditBase, PaginationParams } from "./api";
 
 export type CharacterRole =
 	| "Protagonist"
@@ -40,7 +40,7 @@ export interface CreateCharacterInput {
 	description?: string;
 }
 
-export type UpdateCharacterInput = Partial<CreateCharacterInput>;
+export type UpdateCharacterInput = Partial<CreateCharacterInput> & EditBase;
 
 export interface CharacterQueryParams extends PaginationParams {
 	search?: string;

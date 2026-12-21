@@ -23,9 +23,14 @@ function HeaderContent() {
 		? `${user.subscriptionTier.charAt(0) + user.subscriptionTier.slice(1).toLowerCase()} Plan`
 		: "";
 
-	useEffect(() => {
-		setQuery(searchParams ? searchParams.get("search") || "" : "");
-	}, [searchParams]);
+	// Follow the address bar when the search changes elsewhere (e.g. "Reset filters"). While
+	// typing on the movie list, the address bar is already ahead of searchParams, so read it there.
+	const [syncedQuery, setSyncedQuery] = useState(initialQuery);
+	if (initialQuery !== syncedQuery) {
+		setSyncedQuery(initialQuery);
+		const onList = pathname === "/movies" && window.location.pathname === pathname;
+		setQuery(onList ? new URLSearchParams(window.location.search).get("search") || "" : initialQuery);
+	}
 
 	useEffect(() => {
 		function handleClickOutside(event: MouseEvent) {
@@ -44,9 +49,9 @@ function HeaderContent() {
 			const params = new URLSearchParams(window.location.search);
 			if (val.trim()) params.set("search", val);
 			else params.delete("search");
+			params.delete("page"); // a new search starts at page 1
 			const newUrl = `${pathname}${params.toString() ? `?${params.toString()}` : ""}`;
 			window.history.replaceState(null, "", newUrl);
-			window.dispatchEvent(new Event("moviesSearchChanged"));
 		}
 	};
 

@@ -3,6 +3,8 @@
  * Scene.content is the only place screenplay text is written. The movie's main
  * Screenplay is assembled from scenes and used for versions and export.
  */
+import { EditBase } from "./api";
+
 export interface StoryAct {
 	id: string;
 	movieId: string;
@@ -18,7 +20,7 @@ export interface CreateActInput {
 	description?: string;
 }
 
-export type UpdateActInput = Partial<CreateActInput>;
+export type UpdateActInput = Partial<CreateActInput> & EditBase;
 
 export interface Scene {
 	id: string;
@@ -46,7 +48,7 @@ export interface CreateSceneInput {
 	content?: string | null;
 }
 
-export type UpdateSceneInput = Partial<CreateSceneInput>;
+export type UpdateSceneInput = Partial<CreateSceneInput> & EditBase;
 
 export interface ScreenplayVersion {
 	id: string;

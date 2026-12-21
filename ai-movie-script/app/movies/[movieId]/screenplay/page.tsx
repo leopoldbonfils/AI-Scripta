@@ -10,7 +10,7 @@ export default function ScreenplayPage() {
 			title="Screenplay"
 			intro="Write each scene in screenplay format. Let the AI write one scene or every empty scene, improve what you have, and review every result before it is added."
 		>
-			{({ movie, reload }) => <ScreenplayStep movie={movie} reload={reload} />}
+			{({ movie, reload, patchMovie }) => <ScreenplayStep movie={movie} reload={reload} patchMovie={patchMovie} />}
 		</MovieWorkspace>
 	);
 }

@@ -58,7 +58,12 @@ export function MovieHeader({ movie, activeStep, onUpdate, onDelete }: MovieHead
 		setBusy(true);
 		setError(null);
 		try {
-			await onUpdate({ title: form.title.trim(), genre: form.genre.trim() || undefined, tone: form.tone.trim() || undefined });
+			// Only what changed here, so this never undoes an edit made elsewhere.
+			const changes: UpdateMovieInput = {};
+			if (form.title.trim() !== movie.title) changes.title = form.title.trim();
+			if (form.genre.trim() !== (movie.genre || "")) changes.genre = form.genre.trim();
+			if (form.tone.trim() !== (movie.tone || "")) changes.tone = form.tone.trim();
+			if (Object.keys(changes).length > 0) await onUpdate(changes);
 			setIsEditOpen(false);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : "Could not save changes.");

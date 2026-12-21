@@ -12,7 +12,12 @@ import React, {
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { User, LoginInput, RegisterInput, AuthResponse } from "../../types/user";
 import { authService } from "../../services/authService";
+import { ApiClientError } from "../../lib/api";
 import { authTokens } from "../../lib/auth";
+import { discardAutosaves, flushAutosaves } from "../../lib/autosave";
+import { claimDrafts, clearDrafts } from "../../lib/drafts";
+import { onSessionMessage } from "../../lib/sessionSync";
+import { movieStore } from "../../store/movieStore";
 
 interface AuthContextType {
 	user: User | null;
@@ -32,6 +37,15 @@ const PROTECTED_PREFIXES = ["/movies", "/create", "/account"];
 // Auth routes (guests only)
 const AUTH_ROUTES = ["/login", "/signup"];
 
+const RESTORE_RETRY_MAX_MS = 15000;
+
+/** Removes one user's data from this tab: unsaved text, drafts and the movie list. */
+function forgetUserData() {
+	discardAutosaves();
+	clearDrafts();
+	movieStore.clear();
+}
+
 const subscribeToAuth = (onChange: () => void) => authTokens.subscribe(() => onChange());
 
 function AuthProviderInner({ children }: { children: React.ReactNode }) {
@@ -46,6 +60,8 @@ function AuthProviderInner({ children }: { children: React.ReactNode }) {
 	);
 	const [isLoading, setIsLoading] = useState<boolean>(true);
 	const isMountedRef = useRef<boolean>(false);
+	/** Whose unsaved text this tab may still hold after the session ended by itself. */
+	const lastUserIdRef = useRef<string | null>(null);
 
 	// The profile cached in sessionStorage exists only in the browser. Reading it through
 	// useSyncExternalStore (server snapshot: null) keeps hydration consistent and shows the
@@ -61,19 +77,35 @@ function AuthProviderInner({ children }: { children: React.ReactNode }) {
 				setUser(updatedUser);
 				setIsAuthenticated(isAuth);
 			}
+			if (updatedUser) {
+				if (lastUserIdRef.current && lastUserIdRef.current !== updatedUser.id) forgetUserData();
+				lastUserIdRef.current = updatedUser.id;
+				claimDrafts(updatedUser.id);
+			} else if (!isAuth) {
+				movieStore.clear();
+			}
 		});
 
 		// Initial check: use the in-memory access token if present; otherwise restore the
 		// session from the httpOnly refresh cookie so a page reload keeps the user signed in.
+		let cancelled = false;
 		const initAuth = async () => {
-			let profile = null;
-			try {
-				profile = authTokens.getAccessToken()
-					? await authService.getMe()
-					: await authService.restoreSession();
-			} catch {
-				profile = null;
+			let profile: User | null = null;
+			// A temporary problem (server restarting, no network) is not a sign-out: keep trying
+			// until the server gives a real answer.
+			for (let delay = 1000; ; delay = Math.min(delay * 2, RESTORE_RETRY_MAX_MS)) {
+				try {
+					profile = authTokens.getAccessToken()
+						? await authService.getMe()
+						: await authService.restoreSession();
+					break;
+				} catch (err) {
+					if (err instanceof ApiClientError && err.statusCode === 401) break;
+				}
+				await new Promise((resolve) => setTimeout(resolve, delay));
+				if (cancelled) return;
 			}
+			if (cancelled) return;
 			if (isMountedRef.current) {
 				setUser(profile);
 				setIsAuthenticated(!!profile);
@@ -86,7 +118,36 @@ function AuthProviderInner({ children }: { children: React.ReactNode }) {
 
 		initAuth();
 
+		// Another tab signed in or out.
+		const stopListening = onSessionMessage(async (message) => {
+			if (message.type === "signed-out") {
+				// This tab's access token still works for a moment: save open text before it goes.
+				const allSaved = !authTokens.isAuthenticated() || (await flushAutosaves());
+				authTokens.clearTokens();
+				clearDrafts();
+				movieStore.clear();
+				// Text that could not be saved stays in memory for when the same person signs in again.
+				if (allSaved) discardAutosaves();
+				return;
+			}
+			const current = authTokens.getCurrentUser();
+			if (authTokens.isAuthenticated() && current?.id === message.userId) return;
+			if (authTokens.isAuthenticated()) {
+				// Someone else signed in with this browser: this tab must not keep showing the old account.
+				await flushAutosaves();
+				forgetUserData();
+				// A full page load on purpose: it drops everything the old account left in memory.
+				// eslint-disable-next-line @next/next/no-location-assign-relative-destination
+				window.location.assign("/movies");
+				return;
+			}
+			await authService.restoreSession().catch(() => null);
+			void flushAutosaves();
+		});
+
 		return () => {
+			cancelled = true;
+			stopListening();
 			isMountedRef.current = false;
 			unsubscribe();
 		};
@@ -122,6 +183,7 @@ function AuthProviderInner({ children }: { children: React.ReactNode }) {
 		const response = await authService.login(input);
 		setUser(response.user);
 		setIsAuthenticated(true);
+		void flushAutosaves(); // text typed just before the previous session expired
 		return response;
 	}, []);
 
@@ -136,7 +198,14 @@ function AuthProviderInner({ children }: { children: React.ReactNode }) {
 	);
 
 	const logout = useCallback(async (): Promise<void> => {
+		if (
+			!(await flushAutosaves()) &&
+			!window.confirm("Some of your latest changes could not be saved yet. Log out anyway and lose them?")
+		) {
+			return;
+		}
 		await authService.logout();
+		forgetUserData();
 		setUser(null);
 		setIsAuthenticated(false);
 		router.replace("/login");

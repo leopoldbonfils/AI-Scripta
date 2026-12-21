@@ -13,7 +13,7 @@ function IdeaContent() {
 			title="Idea"
 			intro="Describe your film idea in a few sentences. The AI suggests titles, a logline, a short concept and the main storyline. Edit anything, then accept the version you like."
 		>
-			{({ movie, reload }) => <IdeaStep movie={movie} reload={reload} autoDevelop={autoDevelop} />}
+			{({ movie, reload, patchMovie }) => <IdeaStep movie={movie} reload={reload} patchMovie={patchMovie} autoDevelop={autoDevelop} />}
 		</MovieWorkspace>
 	);
 }

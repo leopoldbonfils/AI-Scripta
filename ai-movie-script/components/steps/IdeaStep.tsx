@@ -6,49 +6,47 @@ import { Movie } from "../../types/movie";
 import { IdeaProposal } from "../../types/ai";
 import { aiService } from "../../services/aiService";
 import { movieService } from "../../services/movieService";
-import { errorMessage, useProposal } from "../../hooks/useProposal";
+import { useAutosave } from "../../hooks/useAutosave";
+import { useProposal } from "../../hooks/useProposal";
 import { AIReviewPanel, AIWorking } from "../ai/AIReviewPanel";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Notice } from "../ui/Notice";
+import { SaveStatus } from "../ui/SaveStatus";
+import { StepContext } from "../movie/MovieWorkspace";
 import { GENRES, TONES } from "../../lib/workflowOptions";
 
-interface IdeaStepProps {
-	movie: Movie;
-	reload: () => Promise<void>;
+type IdeaForm = { originalIdea: string; genre: string; tone: string };
+
+interface IdeaStepProps extends StepContext {
 	/** Start AI development right away (used after "Create & develop with AI"). */
 	autoDevelop?: boolean;
 }
 
-export function IdeaStep({ movie, reload, autoDevelop }: IdeaStepProps) {
-	const [form, setForm] = useState({
-		idea: movie.originalIdea || "",
-		genre: movie.genre || "",
-		tone: movie.tone || "",
-	});
-	const [saving, setSaving] = useState(false);
+export function IdeaStep({ movie, reload, patchMovie, autoDevelop }: IdeaStepProps) {
+	const autosave = useAutosave<IdeaForm, Movie>(
+		`${movie.id}:idea`,
+		movie,
+		{
+			read: (m) => ({ originalIdea: m.originalIdea || "", genre: m.genre || "", tone: m.tone || "" }),
+			save: (changes, base) => movieService.updateMovie(movie.id, { ...changes, base }),
+			onSaved: ({ originalIdea, genre, tone, updatedAt }) =>
+				patchMovie((m) => ({ ...m, originalIdea, genre, tone, updatedAt })),
+		},
+		{ originalIdea: "", genre: "", tone: "" }
+	);
+	const form = autosave.value;
 	const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 	const [selectedTitle, setSelectedTitle] = useState("");
 
-	const dirty =
-		form.idea !== (movie.originalIdea || "") || form.genre !== (movie.genre || "") || form.tone !== (movie.tone || "");
-
-	const saveDetails = async () => {
-		await movieService.updateMovie(movie.id, {
-			originalIdea: form.idea.trim() || undefined,
-			genre: form.genre || undefined,
-			tone: form.tone || undefined,
-		});
-	};
-
-	const generate = useCallback(async () => {
-		if (dirty) await saveDetails();
-		return aiService.generateIdea(movie.id, {
-			idea: form.idea.trim(),
-			genre: form.genre || undefined,
-			tone: form.tone || undefined,
-		});
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [movie.id, form, dirty]);
+	const generate = useCallback(
+		() =>
+			aiService.generateIdea(movie.id, {
+				idea: form.originalIdea.trim(),
+				genre: form.genre || undefined,
+				tone: form.tone || undefined,
+			}),
+		[movie.id, form]
+	);
 
 	const proposal = useProposal<IdeaProposal>({
 		generate,
@@ -83,29 +81,15 @@ export function IdeaStep({ movie, reload, autoDevelop }: IdeaStepProps) {
 
 	const autoStarted = useRef(false);
 	useEffect(() => {
-		if (autoDevelop && !autoStarted.current && form.idea.trim().length >= 3 && !movie.workflow?.idea) {
+		if (autoDevelop && !autoStarted.current && form.originalIdea.trim().length >= 3 && !movie.workflow?.idea) {
 			autoStarted.current = true;
 			void proposal.generate();
 		}
-	}, [autoDevelop, form.idea, movie.workflow?.idea, proposal]);
-
-	const handleSave = async () => {
-		setSaving(true);
-		setMessage(null);
-		try {
-			await saveDetails();
-			await reload();
-			setMessage({ type: "success", text: "Saved." });
-		} catch (err) {
-			setMessage({ type: "error", text: errorMessage(err) });
-		} finally {
-			setSaving(false);
-		}
-	};
+	}, [autoDevelop, form.originalIdea, movie.workflow?.idea, proposal]);
 
 	const draft = proposal.draft;
 	const update = (patch: Partial<IdeaProposal>) => draft && proposal.setDraft({ ...draft, ...patch });
-	const canDevelop = form.idea.trim().length >= 3;
+	const canDevelop = form.originalIdea.trim().length >= 3;
 
 	return (
 		<div className="ff-stack">
@@ -126,8 +110,8 @@ export function IdeaStep({ movie, reload, autoDevelop }: IdeaStepProps) {
 					<textarea
 						className="ff-textarea"
 						rows={4}
-						value={form.idea}
-						onChange={(e) => setForm({ ...form, idea: e.target.value })}
+						value={form.originalIdea}
+						onChange={(e) => autosave.set({ originalIdea: e.target.value })}
 						placeholder="Describe your idea in a few sentences. Example: A radio operator hears her missing brother's voice on an emergency channel."
 					/>
 					<span className="ff-hint">A sentence or two is enough. The AI will develop it with you.</span>
@@ -135,7 +119,7 @@ export function IdeaStep({ movie, reload, autoDevelop }: IdeaStepProps) {
 				<div className="ff-grid-2">
 					<label className="ff-field">
 						<span className="ff-label">Genre</span>
-						<select className="ff-select" value={form.genre} onChange={(e) => setForm({ ...form, genre: e.target.value })}>
+						<select className="ff-select" value={form.genre} onChange={(e) => autosave.set({ genre: e.target.value })}>
 							<option value="">Choose a genre</option>
 							{[...new Set([...GENRES, ...(form.genre ? [form.genre] : [])])].map((g) => (
 								<option key={g}>{g}</option>
@@ -144,7 +128,7 @@ export function IdeaStep({ movie, reload, autoDevelop }: IdeaStepProps) {
 					</label>
 					<label className="ff-field">
 						<span className="ff-label">Tone or feeling</span>
-						<select className="ff-select" value={form.tone} onChange={(e) => setForm({ ...form, tone: e.target.value })}>
+						<select className="ff-select" value={form.tone} onChange={(e) => autosave.set({ tone: e.target.value })}>
 							<option value="">Choose a tone</option>
 							{[...new Set([...TONES, ...(form.tone ? [form.tone] : [])])].map((t) => (
 								<option key={t}>{t}</option>
@@ -161,11 +145,11 @@ export function IdeaStep({ movie, reload, autoDevelop }: IdeaStepProps) {
 					>
 						<FiZap /> {movie.workflow?.idea ? "Develop again with AI" : "Develop my idea with AI"}
 					</button>
-					<button type="button" className="ff-btn ff-btn-secondary" onClick={handleSave} disabled={!dirty || saving}>
-						{saving && <span className="ff-spinner" />}
+					<button type="button" className="ff-btn ff-btn-secondary" onClick={() => void autosave.flush()} disabled={!autosave.dirty || autosave.state === "saving"}>
+						{autosave.state === "saving" && <span className="ff-spinner" />}
 						Save
 					</button>
-					{dirty && <span className="ff-small ff-muted">Unsaved changes</span>}
+					<SaveStatus autosave={autosave} />
 				</div>
 			</div>
 

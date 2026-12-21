@@ -38,6 +38,7 @@
 .ff-field { display: flex; flex-direction: column; gap: 5px; }
 .ff-label { font-size: 13px; font-weight: 600; color: #0f172a; }
 .ff-hint { font-size: 12px; color: #64748b; }
+.ff-save-problem { color: #991b1b; }
 .ff-input, .ff-textarea, .ff-select { width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 9px; font-size: 14px; font-family: inherit; color: #0f172a; background: #ffffff; }
 .ff-input:focus, .ff-textarea:focus, .ff-select:focus { outline: none; border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18); }
 .ff-textarea { resize: vertical; min-height: 70px; line-height: 1.5; }

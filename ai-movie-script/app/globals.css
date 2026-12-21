@@ -3571,39 +3571,6 @@
   cursor: not-allowed;
 }
 
-.signup-divider {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 11px 0;
-  color: rgba(255, 255, 255, 0.55);
-  font-size: 12px;
-}
-
-.signup-social-btn {
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 13px;
-  padding: 9px 14px;
-  width: 100%;
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 500;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  margin-bottom: 7px;
-  cursor: pointer;
-  font-family: inherit;
-  transition: background 0.2s, border-color 0.2s;
-}
-
-.signup-social-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.35);
-}
-
 .signup-footer-link {
   text-align: center;
   margin-top: 12px;

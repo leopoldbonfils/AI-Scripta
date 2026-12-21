@@ -2,6 +2,8 @@
  * Story Domain Types
  */
 
+import { EditBase } from "./api";
+
 export interface Story {
 	id: string; // UUID
 	movieId: string;
@@ -17,7 +19,7 @@ export interface Story {
 	updatedAt: string;
 }
 
-export interface UpsertStoryInput {
+export interface UpsertStoryInput extends EditBase {
 	logline?: string;
 	synopsis?: string;
 	theme?: string;

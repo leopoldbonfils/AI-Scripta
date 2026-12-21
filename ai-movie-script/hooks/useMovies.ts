@@ -13,6 +13,9 @@ import { movieStore, DashboardStats } from "../store/movieStore";
 import { Movie, MovieQueryParams, CreateMovieInput, UpdateMovieInput } from "../types/movie";
 import { PaginationMeta } from "../types/api";
 
+/** Only the newest list request may update the store: with fast typing, answers can arrive out of order. */
+let latestRequest = 0;
+
 interface UseMoviesOptions {
 	autoFetch?: boolean;
 	initialParams?: MovieQueryParams;
@@ -48,9 +51,11 @@ export function useMovies(options: UseMoviesOptions = { autoFetch: true }) {
 	// Fetch movies from backend API
 	const fetchMovies = useCallback(
 		async (params?: MovieQueryParams) => {
+			const request = ++latestRequest;
 			movieStore.setLoading(true);
 			try {
 				const response = await movieService.getMovies(params || initialParams);
+				if (request !== latestRequest) return;
 				// backend sendSuccess unwraps items and meta
 				if (response && Array.isArray(response.items)) {
 					movieStore.setMovies(response.items, response.meta);
@@ -59,13 +64,14 @@ export function useMovies(options: UseMoviesOptions = { autoFetch: true }) {
 				}
 				movieStore.setError(null);
 			} catch (err: unknown) {
+				if (request !== latestRequest) return;
 				const msg =
 					err instanceof Error
 						? err.message
 						: "Failed to load movie projects from server";
 				movieStore.setError(msg);
 			} finally {
-				movieStore.setLoading(false);
+				if (request === latestRequest) movieStore.setLoading(false);
 			}
 		},
 		[initialParams]
@@ -118,7 +124,8 @@ export function useMovies(options: UseMoviesOptions = { autoFetch: true }) {
 		}
 	}, []);
 
-	// Auto-fetch if enabled and store is currently empty
+	// Fetch on opening the page and whenever the query (page, search, filter) changes.
+	// `initialParams` must therefore be a stable (memoised) object.
 	useEffect(() => {
 		if (autoFetch) {
 			fetchMovies(initialParams);
