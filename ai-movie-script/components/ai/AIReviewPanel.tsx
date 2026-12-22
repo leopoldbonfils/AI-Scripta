@@ -70,7 +70,7 @@ export function AIReviewPanel({
 export function AIWorking({ label }: { label: string }) {
 	return (
 		<div className="ff-card-soft ff-row" role="status" aria-live="polite">
-			<span className="ff-spinner" style={{ color: "#d97706" }} />
+			<span className="ff-spinner ff-spinner-accent" />
 			<span>{label}</span>
 		</div>
 	);

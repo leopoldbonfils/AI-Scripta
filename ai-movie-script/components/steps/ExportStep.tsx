@@ -54,7 +54,7 @@ export function ExportStep({ movie }: { movie: Movie }) {
 	if (loading) {
 		return (
 			<div className="ff-card-soft ff-row">
-				<span className="ff-spinner" style={{ color: "#d97706" }} /> Preparing your screenplay…
+				<span className="ff-spinner ff-spinner-accent" /> Preparing your screenplay…
 			</div>
 		);
 	}

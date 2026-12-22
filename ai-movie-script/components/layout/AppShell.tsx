@@ -11,6 +11,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 		pathname === "/signup" ||
 		pathname === "/login" ||
 		pathname === "/signin";
+	// Inside a movie the writing workspace uses the full height; search lives on the movie list.
+	const isWorkspace = /^\/movies\/[^/]+/.test(pathname ?? "");
 
 	return (
 		<AuthProvider>
@@ -20,7 +22,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 				<div className="app-layout">
 					<Sidebar />
 					<main className="app-main">
-						{pathname !== "/" && <Header />}
+						{pathname !== "/" && !isWorkspace && <Header />}
 						{children}
 					</main>
 				</div>

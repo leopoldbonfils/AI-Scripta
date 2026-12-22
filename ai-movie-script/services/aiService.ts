@@ -11,6 +11,9 @@ import {
 	AIQuota,
 	ApplyGenerationInput,
 	ApplyGenerationResult,
+	AssistantChatInput,
+	AssistantChatReply,
+	AssistantDraft,
 	CharactersProposal,
 	GenerateCharactersInput,
 	GenerateIdeaInput,
@@ -63,6 +66,16 @@ export class AIService {
 
 	public improveScene(movieId: string, input: ImproveSceneInput) {
 		return this.generate<SceneProposal>(API_ENDPOINTS.AI.IMPROVE_SCENE(movieId), input);
+	}
+
+	/** Scripta AI chat. Only advice comes back: nothing in the movie is changed. */
+	public askAssistant(movieId: string, input: AssistantChatInput): Promise<AssistantChatReply> {
+		return api.post<AssistantChatReply>(API_ENDPOINTS.AI.ASSISTANT(movieId), input, { timeoutMs: 90_000 });
+	}
+
+	/** Scripta AI chat during new-movie setup, about the unsaved form. Nothing is created. */
+	public askAssistantDraft(draft: AssistantDraft, messages: AssistantChatInput["messages"]): Promise<AssistantChatReply> {
+		return api.post<AssistantChatReply>(API_ENDPOINTS.AI.ASSISTANT_DRAFT, { draft, messages }, { timeoutMs: 90_000 });
 	}
 
 	/** Unreviewed proposals for a movie (e.g. scenes drafted by "Write entire screenplay"). */

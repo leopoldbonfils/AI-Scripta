@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { FiUser, FiMail, FiLock, FiUserPlus, FiAlertCircle } from "react-icons/fi";
 import { useAuth } from "./AuthProvider";
 import { extractErrorMessage } from "../../lib/utils";
+import { safeRedirectPath } from "../../lib/safeRedirect";
 
 function SignUpViewContent() {
 	const router = useRouter();
@@ -19,8 +20,7 @@ function SignUpViewContent() {
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
-	const redirectUrl = searchParams ? searchParams.get("redirect") || "/movies" : "/movies";
-	const destination = redirectUrl.startsWith("/") ? redirectUrl : "/movies";
+	const destination = safeRedirectPath(searchParams?.get("redirect"));
 
 	const validateForm = (): string | null => {
 		const cleanName = fullName.trim();

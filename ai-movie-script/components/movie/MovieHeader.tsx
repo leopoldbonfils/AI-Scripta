@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FiArrowLeft, FiEdit3, FiTrash2, FiCheck } from "react-icons/fi";
+import { FiArrowLeft, FiCheck, FiChevronDown, FiEdit3, FiExternalLink, FiMessageSquare, FiMoreHorizontal, FiSidebar, FiTrash2 } from "react-icons/fi";
 import { Movie, UpdateMovieInput, WorkflowStep } from "../../types/movie";
 import { Modal } from "../ui/Modal";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
@@ -25,19 +25,73 @@ export function isStepDone(movie: Movie, step: WorkflowStep): boolean {
 	return wf[step];
 }
 
-interface MovieHeaderProps {
+/** Hides the app's navigation sidebar while writing (remembered in this browser). */
+const FOCUS_KEY = "scripta:focus-mode";
+
+function useFocusMode(): [boolean, () => void] {
+	const [on, setOn] = useState(false);
+	useEffect(() => {
+		try {
+			// eslint-disable-next-line react-hooks/set-state-in-effect -- read once after hydration
+			setOn(localStorage.getItem(FOCUS_KEY) === "1");
+		} catch {
+			// Storage unavailable: start with the sidebar shown.
+		}
+	}, []);
+	useEffect(() => {
+		document.body.classList.toggle("ws-focus", on);
+		return () => document.body.classList.remove("ws-focus");
+	}, [on]);
+	const toggle = () =>
+		setOn((value) => {
+			try {
+				localStorage.setItem(FOCUS_KEY, value ? "0" : "1");
+			} catch {
+				// Ignore
+			}
+			return !value;
+		});
+	return [on, toggle];
+}
+
+/** Closes a popup menu on an outside click or Escape. */
+function useDismiss(open: boolean, close: () => void) {
+	const ref = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (!open) return;
+		const onClick = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && close();
+		const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+		document.addEventListener("mousedown", onClick);
+		document.addEventListener("keydown", onKey);
+		return () => {
+			document.removeEventListener("mousedown", onClick);
+			document.removeEventListener("keydown", onKey);
+		};
+	}, [open, close]);
+	return ref;
+}
+
+interface MovieToolbarProps {
 	movie: Movie;
 	activeStep: WorkflowStep;
 	onUpdate: (data: UpdateMovieInput) => Promise<unknown>;
 	onDelete: () => Promise<void>;
+	chatOpen: boolean;
+	onToggleChat: () => void;
 }
 
 /**
- * Movie title, Edit/Delete, and the six-step progress navigation.
- * Each step shows whether it is done, current, or the suggested next step.
+ * The editor's toolbar: the six workflow stages (a dropdown showing done / current / next),
+ * movie actions (edit details, delete, back to movies), Export, and the chat toggle.
  */
-export function MovieHeader({ movie, activeStep, onUpdate, onDelete }: MovieHeaderProps) {
+export function MovieToolbar({ movie, activeStep, onUpdate, onDelete, chatOpen, onToggleChat }: MovieToolbarProps) {
 	const router = useRouter();
+	const [focus, toggleFocus] = useFocusMode();
+	const [stagesOpen, setStagesOpen] = useState(false);
+	const [moreOpen, setMoreOpen] = useState(false);
+	const stagesRef = useDismiss(stagesOpen, () => setStagesOpen(false));
+	const moreRef = useDismiss(moreOpen, () => setMoreOpen(false));
+
 	const [isEditOpen, setIsEditOpen] = useState(false);
 	const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 	const [form, setForm] = useState({ title: movie.title, genre: movie.genre || "", tone: movie.tone || "" });
@@ -45,6 +99,7 @@ export function MovieHeader({ movie, activeStep, onUpdate, onDelete }: MovieHead
 	const [error, setError] = useState<string | null>(null);
 
 	const openEdit = () => {
+		setMoreOpen(false);
 		setForm({ title: movie.title, genre: movie.genre || "", tone: movie.tone || "" });
 		setError(null);
 		setIsEditOpen(true);
@@ -84,55 +139,95 @@ export function MovieHeader({ movie, activeStep, onUpdate, onDelete }: MovieHead
 	};
 
 	const nextStep = movie.workflow?.nextStep;
+	const index = WORKFLOW_STEPS.findIndex((s) => s.id === activeStep);
+	const doneCount = WORKFLOW_STEPS.filter((s) => isStepDone(movie, s.id)).length;
 
 	return (
-		<header className="ff-movie-header">
-			<div className="ff-row-between">
-				<div className="ff-row" style={{ gap: 14 }}>
-					<Link href="/movies" className="ff-btn ff-btn-secondary ff-btn-sm" aria-label="Back to Movies">
-						<FiArrowLeft /> Movies
-					</Link>
-					<div>
-						<h1 className="ff-movie-title">{movie.title}</h1>
-						<div className="ff-row ff-small ff-muted" style={{ gap: 8, marginTop: 2 }}>
-							{movie.genre && <span className="ff-badge">{movie.genre}</span>}
-							{movie.tone && <span>{movie.tone}</span>}
-							<span>{movie.progress ?? 0}% complete</span>
+		<div className="wt-bar" role="toolbar" aria-label="Editor toolbar">
+			<div className="wt-left">
+				<button type="button" className="wt-icon" onClick={toggleFocus} aria-pressed={focus} title={focus ? "Show the menu" : "Hide the menu"} aria-label={focus ? "Show the menu" : "Hide the menu"}>
+					<FiSidebar size={18} />
+				</button>
+			</div>
+
+			<div className="wt-center">
+				<div className="wt-menu" ref={stagesRef}>
+					<button type="button" className="wt-stage" onClick={() => setStagesOpen((o) => !o)} aria-haspopup="menu" aria-expanded={stagesOpen}>
+						<span className="wt-stage-num">{index + 1}</span>
+						{WORKFLOW_STEPS[index]?.label}
+						<FiChevronDown size={15} />
+					</button>
+					{stagesOpen && (
+						<div className="wt-pop wt-pop-center" role="menu" aria-label="Movie writing steps">
+							<div className="wt-pop-head">
+								{doneCount} of 5 stages done · {movie.progress ?? 0}% complete
+							</div>
+							{WORKFLOW_STEPS.map((s, i) => {
+								const done = isStepDone(movie, s.id);
+								const active = s.id === activeStep;
+								return (
+									<Link
+										key={s.id}
+										href={`/movies/${movie.id}/${s.id}`}
+										role="menuitem"
+										className={`wt-pop-item${active ? " is-active" : ""}`}
+										aria-current={active ? "step" : undefined}
+										onClick={() => setStagesOpen(false)}
+									>
+										<span className={`wt-dot${done ? " is-done" : ""}`}>{done ? <FiCheck size={11} strokeWidth={3} /> : i + 1}</span>
+										<span style={{ flex: 1 }}>{s.label}</span>
+										{s.id === nextStep && !done && <span className="wt-tag">Next</span>}
+										{done && <span className="wt-tag wt-tag-done">Done</span>}
+									</Link>
+								);
+							})}
 						</div>
-					</div>
+					)}
 				</div>
-				<div className="ff-row">
-					<button type="button" className="ff-btn ff-btn-secondary ff-btn-sm" onClick={openEdit}>
-						<FiEdit3 /> Edit details
+
+				<div className="wt-menu" ref={moreRef}>
+					<button type="button" className="wt-icon" onClick={() => setMoreOpen((o) => !o)} aria-haspopup="menu" aria-expanded={moreOpen} aria-label="More actions" title="More actions">
+						<FiMoreHorizontal size={19} />
 					</button>
-					<button type="button" className="ff-btn ff-btn-danger ff-btn-sm" onClick={() => setIsDeleteOpen(true)}>
-						<FiTrash2 /> Delete
-					</button>
+					{moreOpen && (
+						<div className="wt-pop wt-pop-center" role="menu">
+							<button type="button" role="menuitem" className="wt-pop-item" onClick={openEdit}>
+								<FiEdit3 /> Edit details
+							</button>
+							<Link href="/movies" role="menuitem" className="wt-pop-item">
+								<FiArrowLeft /> Back to My Movies
+							</Link>
+							<button
+								type="button"
+								role="menuitem"
+								className="wt-pop-item is-danger"
+								onClick={() => {
+									setMoreOpen(false);
+									setIsDeleteOpen(true);
+								}}
+							>
+								<FiTrash2 /> Delete movie
+							</button>
+						</div>
+					)}
 				</div>
 			</div>
 
-			<nav className="ff-steps" aria-label="Movie writing steps">
-				{WORKFLOW_STEPS.map((step, index) => {
-					const done = isStepDone(movie, step.id);
-					const active = step.id === activeStep;
-					const isNext = step.id === nextStep;
-					const state = done ? "Done" : isNext ? "Next" : active ? "In progress" : "To do";
-					return (
-						<Link
-							key={step.id}
-							href={`/movies/${movie.id}/${step.id}`}
-							className={`ff-step${done ? " is-done" : ""}${active ? " is-active" : ""}${isNext ? " is-next" : ""}`}
-							aria-current={active ? "step" : undefined}
-						>
-							<span className="ff-step-num">{done ? <FiCheck size={13} /> : index + 1}</span>
-							<span className="ff-step-label">
-								{step.label}
-								<span className="ff-step-state">{state}</span>
-							</span>
-						</Link>
-					);
-				})}
-			</nav>
+			<div className="wt-right">
+				<Link href={`/movies/${movie.id}/export`} className="wt-export">
+					<FiExternalLink size={16} /> Export
+				</Link>
+				<button
+					type="button"
+					className={`wt-icon${chatOpen ? " is-on" : ""}`}
+					onClick={onToggleChat}
+					aria-pressed={chatOpen}
+					aria-label={chatOpen ? "Hide chat" : "Show chat"}
+					title={chatOpen ? "Hide chat" : "Show chat"}
+				>
+					<FiMessageSquare size={18} />
+				</button>
+			</div>
 
 			<Modal
 				isOpen={isEditOpen}
@@ -186,6 +281,6 @@ export function MovieHeader({ movie, activeStep, onUpdate, onDelete }: MovieHead
 					</div>
 				)}
 			</ConfirmDialog>
-		</header>
+		</div>
 	);
 }

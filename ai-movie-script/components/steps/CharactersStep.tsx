@@ -201,7 +201,7 @@ export function CharactersStep({ movie, reload, patchMovie }: StepContext) {
 			)}
 			{!movie.workflow?.story && <Notice type="info">Tip: accept a story in Step 2 first so characters fit it.</Notice>}
 
-			<div className="ff-row">
+			<div className="ws-toolbar">
 				<button type="button" className="ff-btn ff-btn-primary" onClick={proposal.generate} disabled={proposal.isBusy}>
 					<FiZap /> {characters.length ? "Suggest more characters" : "Generate characters with AI"}
 				</button>

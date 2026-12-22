@@ -17,6 +17,7 @@ import { authTokens } from "../../lib/auth";
 import { discardAutosaves, flushAutosaves } from "../../lib/autosave";
 import { claimDrafts, clearDrafts } from "../../lib/drafts";
 import { onSessionMessage } from "../../lib/sessionSync";
+import { safeRedirectPath } from "../../lib/safeRedirect";
 import { movieStore } from "../../store/movieStore";
 
 interface AuthContextType {
@@ -173,9 +174,7 @@ function AuthProviderInner({ children }: { children: React.ReactNode }) {
 			router.replace(redirectUrl);
 		} else if (isAuthRoute && isAuthenticated) {
 			// Prevent authenticated users from staying on /login or /signup
-			const redirectParam = searchParams?.get("redirect");
-			const destination = redirectParam && redirectParam.startsWith("/") ? redirectParam : "/movies";
-			router.replace(destination);
+			router.replace(safeRedirectPath(searchParams?.get("redirect")));
 		}
 	}, [pathname, isAuthenticated, isLoading, router, searchParams]);
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FiClock, FiEdit3, FiSave, FiStopCircle, FiZap } from "react-icons/fi";
+import { FiClock, FiEdit3, FiList, FiSave, FiStopCircle, FiZap } from "react-icons/fi";
 import { Scene, ScreenplayVersion } from "../../types/screenplay";
 import { PendingProposal, SceneImprovementAction, SceneProposal, ScreenplayWritingJob } from "../../types/ai";
 import { aiService } from "../../services/aiService";
@@ -16,6 +16,8 @@ import { Modal } from "../ui/Modal";
 import { Notice } from "../ui/Notice";
 import { SaveStatus } from "../ui/SaveStatus";
 import { StepContext } from "../movie/MovieWorkspace";
+import { useAssistantFocus } from "../movie/WorkspaceContext";
+import { AutoTextarea } from "../ui/AutoTextarea";
 
 const IMPROVE_OPTIONS: Array<{ action: SceneImprovementAction; label: string; hint: string }> = [
 	{ action: "REWRITE", label: "Rewrite", hint: "A fresh version of the same scene" },
@@ -23,6 +25,19 @@ const IMPROVE_OPTIONS: Array<{ action: SceneImprovementAction; label: string; hi
 	{ action: "EXPAND", label: "Expand", hint: "More detail and atmosphere" },
 	{ action: "SHORTEN", label: "Shorten", hint: "Tighter, keeps every key beat" },
 	{ action: "POLISH", label: "Polish", hint: "Light fixes, keeps your voice" },
+];
+
+/**
+ * Screenplay elements the writer can insert at the cursor. With text selected, the selection
+ * becomes that element (headings, character names and transitions in capitals).
+ */
+const SCRIPT_ELEMENTS: Array<{ label: string; sample: string; block: boolean; upper?: boolean; hint: string }> = [
+	{ label: "Scene heading", sample: "INT. LOCATION - DAY", block: true, upper: true, hint: "Where and when: INT./EXT. PLACE - DAY/NIGHT" },
+	{ label: "Action", sample: "Describe what we see.", block: true, hint: "What happens on screen, in present tense" },
+	{ label: "Character", sample: "CHARACTER", block: true, upper: true, hint: "The name of who speaks next" },
+	{ label: "Parenthetical", sample: "(quietly)", block: false, hint: "How a line is said" },
+	{ label: "Dialogue", sample: "What they say.", block: false, hint: "The spoken line, under the character name" },
+	{ label: "Transition", sample: "CUT TO:", block: true, upper: true, hint: "e.g. CUT TO:, FADE OUT." },
 ];
 
 type SceneKind = "SCENE_GENERATION" | "SCENE_IMPROVEMENT";
@@ -43,6 +58,10 @@ export function ScreenplayStep({ movie, reload, patchMovie }: StepContext) {
 	const [message, setMessage] = useState<{ type: "success" | "error" | "info" | "warning"; text: string } | null>(null);
 	const [instructions, setInstructions] = useState("");
 	const [menuOpen, setMenuOpen] = useState(false);
+	const [listOpen, setListOpen] = useState(true);
+	const scriptRef = useRef<HTMLTextAreaElement>(null);
+	// Scripta AI answers about the scene that is open here.
+	useAssistantFocus(selected?.id);
 
 	const [pending, setPending] = useState<PendingProposal<SceneProposal>[]>([]);
 	const [kind, setKind] = useState<SceneKind>("SCENE_GENERATION");
@@ -190,6 +209,29 @@ export function ScreenplayStep({ movie, reload, patchMovie }: StepContext) {
 		const extra = instructions.trim() || undefined;
 		request.current = () => aiService.improveScene(movie.id, { sceneId, sceneContent: current, action, instructions: extra });
 		void proposal.generate().then(refreshPending);
+	};
+
+	const insertElement = (element: (typeof SCRIPT_ELEMENTS)[number]) => {
+		const area = scriptRef.current;
+		if (!area) return;
+		const start = area.selectionStart;
+		const end = area.selectionEnd;
+		const before = text.slice(0, start);
+		const picked = text.slice(start, end).trim();
+		let body = picked || element.sample;
+		if (element.upper) body = body.toUpperCase();
+		let prefix = "";
+		if (before.length) {
+			if (element.block) prefix = before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n";
+			else prefix = before.endsWith("\n") ? "" : "\n";
+		}
+		autosave.set({ content: before + prefix + body + text.slice(end) });
+		const from = before.length + prefix.length;
+		// Select the inserted text so the writer can type over the example straight away.
+		requestAnimationFrame(() => {
+			area.focus();
+			area.setSelectionRange(from, from + body.length);
+		});
 	};
 
 	const acceptDraft = () => {
@@ -347,7 +389,7 @@ export function ScreenplayStep({ movie, reload, patchMovie }: StepContext) {
 					<div className="ff-stack" style={{ gap: 8 }}>
 						<div className="ff-row-between">
 							<span className="ff-row">
-								<span className="ff-spinner" style={{ color: "#d97706" }} />
+								<span className="ff-spinner" />
 								{job!.currentStage} ({job!.completedScenes + job!.failedScenes} of {job!.totalScenes})
 							</span>
 							<button type="button" className="ff-btn ff-btn-danger ff-btn-sm" onClick={stopJob} disabled={jobBusy}>
@@ -381,9 +423,9 @@ export function ScreenplayStep({ movie, reload, patchMovie }: StepContext) {
 				{job && ["PAUSED", "FAILED"].includes(job.status) && job.lastError && <Notice type="warning">{job.lastError}</Notice>}
 			</div>
 
-			<div className="ff-editor">
+			<div className={`ff-editor${listOpen ? "" : " is-list-hidden"}`}>
 				{/* Scene list */}
-				<nav className="ff-scene-list" aria-label="Scenes">
+				<nav className="ff-scene-list" aria-label="Scenes" hidden={!listOpen}>
 					{[...acts.map((a) => ({ id: a.id, title: a.title })), { id: "", title: "Other scenes" }].map((group) => {
 						const items = scenes.filter((s) => (s.actId ?? "") === group.id || (!group.id && s.actId && !acts.some((a) => a.id === s.actId)));
 						if (!items.length) return null;
@@ -418,8 +460,13 @@ export function ScreenplayStep({ movie, reload, patchMovie }: StepContext) {
 				{/* Selected scene */}
 				{selected && (
 					<div className="ff-stack">
-						<div className="ff-card ff-stack" style={{ gap: 6 }}>
-							<h3 className="ff-h3">Scene {sceneLabel(selected)}</h3>
+						<div className="ws-scene-head">
+							<div className="ff-row-between">
+								<h3 className="ff-h3">Scene {sceneLabel(selected)}</h3>
+								<button type="button" className="ff-btn ff-btn-ghost ff-btn-sm" onClick={() => setListOpen((o) => !o)} aria-expanded={listOpen}>
+									<FiList /> {listOpen ? "Hide scene list" : "Show scene list"}
+								</button>
+							</div>
 							<span className="ff-small ff-muted">
 								{[selected.location, selected.timeOfDay].filter(Boolean).join(" · ")}
 								{selected.characters?.length ? ` · With ${selected.characters.join(", ")}` : ""}
@@ -523,8 +570,17 @@ export function ScreenplayStep({ movie, reload, patchMovie }: StepContext) {
 								placeholder="Optional instructions for the AI, e.g. make it funnier, end on a cliffhanger"
 								aria-label="Instructions for the AI"
 							/>
-							<textarea
-								className="ff-textarea ff-screenplay-text"
+							<div className="ws-script-tools" role="toolbar" aria-label="Insert screenplay element">
+								{SCRIPT_ELEMENTS.map((el) => (
+									<button key={el.label} type="button" className="ws-script-tool" onClick={() => insertElement(el)} title={el.hint}>
+										{el.label}
+									</button>
+								))}
+							</div>
+							<AutoTextarea
+								ref={scriptRef}
+								minRows={26}
+								className="ws-script-page ff-screenplay-text"
 								value={text}
 								onChange={(e) => autosave.set({ content: e.target.value })}
 								placeholder={`Write scene ${selected.sceneNumber} here, or use "Write this scene with AI".\n\nINT. LOCATION - DAY\n\nAction lines...\n\nCHARACTER\nDialogue...`}

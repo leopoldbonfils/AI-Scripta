@@ -32,7 +32,7 @@ export default function MoviePage() {
 	return (
 		<div className="ff-page">
 			<div className="ff-card-soft ff-row" style={{ marginTop: 32 }}>
-				<span className="ff-spinner" style={{ color: "#d97706" }} /> Opening your movie…
+				<span className="ff-spinner ff-spinner-accent" /> Opening your movie…
 			</div>
 		</div>
 	);

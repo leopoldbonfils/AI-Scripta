@@ -62,6 +62,29 @@ describe("Workflow client services", () => {
 		assert.strictEqual(API_ENDPOINTS.WRITE_SCREENPLAY.START("m1"), "/movies/m1/write-screenplay/start");
 	});
 
+	test("Scripta AI chat sends the stage and conversation, and returns only the reply", async () => {
+		mock(() => json({ reply: "Raise the stakes.", stage: "story" }));
+		const res = await aiService.askAssistant("m1", {
+			stage: "story",
+			messages: [{ role: "user", content: "How do I raise the stakes?" }],
+		});
+		assert.strictEqual(res.reply, "Raise the stakes.");
+		assert.strictEqual(API_ENDPOINTS.AI.ASSISTANT("m1"), "/ai/movies/m1/assistant");
+		assert.deepStrictEqual(calls.map((c) => `${c.method} ${c.url}`), ["POST /ai/movies/m1/assistant"]);
+		assert.deepStrictEqual(calls[0]?.body, { stage: "story", messages: [{ role: "user", content: "How do I raise the stakes?" }] });
+	});
+
+	test("Scripta AI chat during setup sends the unsaved form, not a movie", async () => {
+		mock(() => json({ reply: "Try: Night Frequency", stage: "idea" }));
+		const res = await aiService.askAssistantDraft({ title: "", genre: "Horror", idea: "A lighthouse keeper hears voices." }, [{ role: "user", content: "Suggest a title" }]);
+		assert.strictEqual(res.reply, "Try: Night Frequency");
+		assert.deepStrictEqual(calls.map((c) => `${c.method} ${c.url}`), ["POST /ai/assistant"]);
+		assert.deepStrictEqual(calls[0]?.body, {
+			draft: { title: "", genre: "Horror", idea: "A lighthouse keeper hears voices." },
+			messages: [{ role: "user", content: "Suggest a title" }],
+		});
+	});
+
 	test("2. Each generate call returns a proposal from the movie-scoped endpoint", async () => {
 		mock(() => json({ generation: { id: "g1", status: "COMPLETED", parsedOutput: { titles: ["A"], logline: "L", coreConcept: "C", storylineDirection: "D" } } }, 201));
 

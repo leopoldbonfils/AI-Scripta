@@ -56,6 +56,10 @@ export const API_ENDPOINTS = {
 		GENERATE_SCENE: (movieId: string) => `/ai/movies/${movieId}/generate-scene`,
 		IMPROVE_SCENE: (movieId: string) => `/ai/movies/${movieId}/improve-scene`,
 		PENDING: (movieId: string) => `/ai/movies/${movieId}/pending`,
+		/** Scripta AI chat: advice about the movie at the current stage; changes nothing. */
+		ASSISTANT: (movieId: string) => `/ai/movies/${movieId}/assistant`,
+		/** The same, while a new movie is set up and not saved yet. */
+		ASSISTANT_DRAFT: "/ai/assistant",
 		APPLY: (id: string) => `/ai/generations/${id}/apply`,
 		REJECT: (id: string) => `/ai/generations/${id}/reject`,
 	},

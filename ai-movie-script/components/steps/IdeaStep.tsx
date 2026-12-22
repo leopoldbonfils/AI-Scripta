@@ -6,7 +6,8 @@ import { Movie } from "../../types/movie";
 import { IdeaProposal } from "../../types/ai";
 import { aiService } from "../../services/aiService";
 import { movieService } from "../../services/movieService";
-import { useAutosave } from "../../hooks/useAutosave";
+import { textRules, useAutosave } from "../../hooks/useAutosave";
+import { AutoTextarea } from "../ui/AutoTextarea";
 import { useProposal } from "../../hooks/useProposal";
 import { AIReviewPanel, AIWorking } from "../ai/AIReviewPanel";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
@@ -15,7 +16,10 @@ import { SaveStatus } from "../ui/SaveStatus";
 import { StepContext } from "../movie/MovieWorkspace";
 import { GENRES, TONES } from "../../lib/workflowOptions";
 
-type IdeaForm = { originalIdea: string; genre: string; tone: string };
+type IdeaForm = { title: string; originalIdea: string; genre: string; tone: string };
+
+const IDEA_MAX = 4000;
+const validateIdea = textRules<IdeaForm>({ title: { label: "The title", required: true, max: 255 } });
 
 interface IdeaStepProps extends StepContext {
 	/** Start AI development right away (used after "Create & develop with AI"). */
@@ -27,12 +31,14 @@ export function IdeaStep({ movie, reload, patchMovie, autoDevelop }: IdeaStepPro
 		`${movie.id}:idea`,
 		movie,
 		{
-			read: (m) => ({ originalIdea: m.originalIdea || "", genre: m.genre || "", tone: m.tone || "" }),
-			save: (changes, base) => movieService.updateMovie(movie.id, { ...changes, base }),
-			onSaved: ({ originalIdea, genre, tone, updatedAt }) =>
-				patchMovie((m) => ({ ...m, originalIdea, genre, tone, updatedAt })),
+			read: (m) => ({ title: m.title, originalIdea: m.originalIdea || "", genre: m.genre || "", tone: m.tone || "" }),
+			save: ({ title, ...changes }, base) =>
+				movieService.updateMovie(movie.id, { ...changes, ...(title !== undefined ? { title: title.trim() } : {}), base }),
+			validate: validateIdea,
+			onSaved: ({ title, originalIdea, genre, tone, updatedAt }) =>
+				patchMovie((m) => ({ ...m, title, originalIdea, genre, tone, updatedAt })),
 		},
-		{ originalIdea: "", genre: "", tone: "" }
+		{ title: "", originalIdea: "", genre: "", tone: "" }
 	);
 	const form = autosave.value;
 	const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -104,39 +110,54 @@ export function IdeaStep({ movie, reload, patchMovie, autoDevelop }: IdeaStepPro
 				</Notice>
 			)}
 
-			<div className="ff-card ff-stack">
-				<label className="ff-field">
-					<span className="ff-label">Your film idea</span>
-					<textarea
-						className="ff-textarea"
-						rows={4}
-						value={form.originalIdea}
-						onChange={(e) => autosave.set({ originalIdea: e.target.value })}
-						placeholder="Describe your idea in a few sentences. Example: A radio operator hears her missing brother's voice on an emergency channel."
-					/>
-					<span className="ff-hint">A sentence or two is enough. The AI will develop it with you.</span>
-				</label>
-				<div className="ff-grid-2">
-					<label className="ff-field">
-						<span className="ff-label">Genre</span>
-						<select className="ff-select" value={form.genre} onChange={(e) => autosave.set({ genre: e.target.value })}>
-							<option value="">Choose a genre</option>
+			<div className="ws-doc ff-stack">
+				<input
+					className="ws-doc-heading ws-doc-heading-input"
+					value={form.title}
+					maxLength={255}
+					onChange={(e) => autosave.set({ title: e.target.value })}
+					placeholder="Untitled movie"
+					aria-label="Movie title"
+				/>
+				<div className="ws-doc-meta">
+					<label>
+						<span className="ff-sr-only">Genre</span>
+						<select className="ws-inline-select" value={form.genre} onChange={(e) => autosave.set({ genre: e.target.value })}>
+							<option value="">Genre</option>
 							{[...new Set([...GENRES, ...(form.genre ? [form.genre] : [])])].map((g) => (
 								<option key={g}>{g}</option>
 							))}
 						</select>
 					</label>
-					<label className="ff-field">
-						<span className="ff-label">Tone or feeling</span>
-						<select className="ff-select" value={form.tone} onChange={(e) => autosave.set({ tone: e.target.value })}>
-							<option value="">Choose a tone</option>
+					<span aria-hidden>·</span>
+					<label>
+						<span className="ff-sr-only">Tone or feeling</span>
+						<select className="ws-inline-select" value={form.tone} onChange={(e) => autosave.set({ tone: e.target.value })}>
+							<option value="">Tone</option>
 							{[...new Set([...TONES, ...(form.tone ? [form.tone] : [])])].map((t) => (
 								<option key={t}>{t}</option>
 							))}
 						</select>
 					</label>
 				</div>
-				<div className="ff-row">
+				<label className="ff-field">
+					<span className="ff-sr-only">Your idea</span>
+					<AutoTextarea
+						className="ws-writing"
+						minRows={8}
+						maxLength={IDEA_MAX}
+						value={form.originalIdea}
+						onChange={(e) => autosave.set({ originalIdea: e.target.value })}
+						placeholder="Describe your idea in a few sentences. Example: A radio operator hears her missing brother's voice on an emergency channel."
+					/>
+					<span className="ws-field-foot">
+						<span className="ff-hint">A sentence or two is enough. The AI will develop it with you.</span>
+						<span className="ff-hint">
+							{form.originalIdea.length}/{IDEA_MAX}
+						</span>
+					</span>
+				</label>
+				<div className="ws-toolbar">
 					<button
 						type="button"
 						className="ff-btn ff-btn-primary"

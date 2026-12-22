@@ -5,6 +5,7 @@
  * accept (optionally edited) -> ACCEPTED, reject -> REJECTED.
  */
 import { PaginationParams } from "./api";
+import { WorkflowStep } from "./movie";
 
 export type GenerationStatus = "PENDING" | "COMPLETED" | "FAILED" | "ACCEPTED" | "REJECTED";
 
@@ -187,4 +188,34 @@ export interface ScreenplayWritingJob {
 	startedAt: string | null;
 	completedAt: string | null;
 	updatedAt: string;
+}
+
+/** One message in the Scripta AI chat. */
+export interface AssistantMessage {
+	role: "user" | "assistant";
+	content: string;
+	/** When it was sent (ISO). Not sent to the server. */
+	at?: string;
+	/** Shown in the chat when an answer could not be fetched. Never sent to the server. */
+	failed?: boolean;
+}
+
+export interface AssistantChatInput {
+	stage: WorkflowStep;
+	messages: Array<Pick<AssistantMessage, "role" | "content">>;
+	/** The scene open in the screenplay editor. */
+	sceneId?: string;
+}
+
+/** The unsaved new-movie form, used as context before the movie exists. */
+export interface AssistantDraft {
+	title?: string;
+	genre?: string;
+	tone?: string;
+	idea?: string;
+}
+
+export interface AssistantChatReply {
+	reply: string;
+	stage: WorkflowStep;
 }

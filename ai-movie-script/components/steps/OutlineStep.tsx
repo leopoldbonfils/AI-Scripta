@@ -312,7 +312,7 @@ export function OutlineStep({ movie, reload, patchMovie }: StepContext) {
 			)}
 			{!movie.workflow?.characters && <Notice type="info">Tip: create characters in Step 3 first so scenes can use them.</Notice>}
 
-			<div className="ff-row">
+			<div className="ws-toolbar">
 				<button type="button" className="ff-btn ff-btn-primary" onClick={proposal.generate} disabled={proposal.isBusy}>
 					<FiZap /> {scenes.length ? "Generate a new outline with AI" : "Generate outline with AI"}
 				</button>
