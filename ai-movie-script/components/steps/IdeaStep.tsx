@@ -14,9 +14,9 @@ import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Notice } from "../ui/Notice";
 import { SaveStatus } from "../ui/SaveStatus";
 import { StepContext } from "../movie/MovieWorkspace";
-import { GENRES, TONES } from "../../lib/workflowOptions";
+import { DEFAULT_WRITING_LANGUAGE, GENRES, TONES, WRITING_LANGUAGES } from "../../lib/workflowOptions";
 
-type IdeaForm = { title: string; originalIdea: string; genre: string; tone: string };
+type IdeaForm = { title: string; originalIdea: string; genre: string; tone: string; language: string };
 
 const IDEA_MAX = 4000;
 const validateIdea = textRules<IdeaForm>({ title: { label: "The title", required: true, max: 255 } });
@@ -31,18 +31,23 @@ export function IdeaStep({ movie, reload, patchMovie, autoDevelop }: IdeaStepPro
 		`${movie.id}:idea`,
 		movie,
 		{
-			read: (m) => ({ title: m.title, originalIdea: m.originalIdea || "", genre: m.genre || "", tone: m.tone || "" }),
+			read: (m) => ({
+				title: m.title,
+				originalIdea: m.originalIdea || "",
+				genre: m.genre || "",
+				tone: m.tone || "",
+				language: m.language || DEFAULT_WRITING_LANGUAGE,
+			}),
 			save: ({ title, ...changes }, base) =>
 				movieService.updateMovie(movie.id, { ...changes, ...(title !== undefined ? { title: title.trim() } : {}), base }),
 			validate: validateIdea,
-			onSaved: ({ title, originalIdea, genre, tone, updatedAt }) =>
-				patchMovie((m) => ({ ...m, title, originalIdea, genre, tone, updatedAt })),
+			onSaved: ({ title, originalIdea, genre, tone, language, updatedAt }) =>
+				patchMovie((m) => ({ ...m, title, originalIdea, genre, tone, language, updatedAt })),
 		},
-		{ title: "", originalIdea: "", genre: "", tone: "" }
+		{ title: "", originalIdea: "", genre: "", tone: "", language: DEFAULT_WRITING_LANGUAGE }
 	);
 	const form = autosave.value;
 	const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
-	const [selectedTitle, setSelectedTitle] = useState("");
 
 	const generate = useCallback(
 		() =>
@@ -50,6 +55,7 @@ export function IdeaStep({ movie, reload, patchMovie, autoDevelop }: IdeaStepPro
 				idea: form.originalIdea.trim(),
 				genre: form.genre || undefined,
 				tone: form.tone || undefined,
+				language: form.language || undefined,
 			}),
 		[movie.id, form]
 	);
@@ -78,13 +84,6 @@ export function IdeaStep({ movie, reload, patchMovie, autoDevelop }: IdeaStepPro
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [movie.id]);
 
-	// Pre-select the first suggested title whenever a new suggestion arrives.
-	const [titleFor, setTitleFor] = useState<string | null>(null);
-	if (proposal.proposalId !== titleFor) {
-		setTitleFor(proposal.proposalId);
-		if (proposal.draft) setSelectedTitle(proposal.draft.titles?.[0] || movie.title);
-	}
-
 	const autoStarted = useRef(false);
 	useEffect(() => {
 		if (autoDevelop && !autoStarted.current && form.originalIdea.trim().length >= 3 && !movie.workflow?.idea) {
@@ -96,6 +95,10 @@ export function IdeaStep({ movie, reload, patchMovie, autoDevelop }: IdeaStepPro
 	const draft = proposal.draft;
 	const update = (patch: Partial<IdeaProposal>) => draft && proposal.setDraft({ ...draft, ...patch });
 	const canDevelop = form.originalIdea.trim().length >= 3;
+	// The writer's own title is kept. Only an untitled movie takes the AI's first title idea.
+	const ownTitle = form.title.trim();
+	const untitled = !ownTitle || /^untitled movie$/i.test(ownTitle);
+	const keptTitle = untitled ? draft?.titles?.[0]?.trim() || ownTitle || movie.title : ownTitle;
 
 	return (
 		<div className="ff-stack">
@@ -136,6 +139,17 @@ export function IdeaStep({ movie, reload, patchMovie, autoDevelop }: IdeaStepPro
 							<option value="">Tone</option>
 							{[...new Set([...TONES, ...(form.tone ? [form.tone] : [])])].map((t) => (
 								<option key={t}>{t}</option>
+							))}
+						</select>
+					</label>
+					<span aria-hidden>·</span>
+					<label title="Scripta AI writes every stage and answers in the chat in this language">
+						<span className="ff-sr-only">Writing language</span>
+						<select className="ws-inline-select" value={form.language} onChange={(e) => autosave.set({ language: e.target.value })}>
+							{[...WRITING_LANGUAGES, ...(WRITING_LANGUAGES.some((l) => l.value === form.language) ? [] : [{ value: form.language, label: form.language }])].map((l) => (
+								<option key={l.value} value={l.value}>
+									{l.label}
+								</option>
 							))}
 						</select>
 					</label>
@@ -183,7 +197,7 @@ export function IdeaStep({ movie, reload, patchMovie, autoDevelop }: IdeaStepPro
 					acceptLabel="Accept idea"
 					onAccept={() =>
 						proposal.accept({
-							selectedTitle: selectedTitle.trim() || draft.titles?.[0],
+							selectedTitle: keptTitle,
 							logline: draft.logline,
 							coreConcept: draft.coreConcept,
 							storylineDirection: draft.storylineDirection,
@@ -192,48 +206,29 @@ export function IdeaStep({ movie, reload, patchMovie, autoDevelop }: IdeaStepPro
 					onReject={proposal.reject}
 					onRegenerate={proposal.generate}
 				>
-					<fieldset className="ff-field" style={{ border: "none", padding: 0, margin: 0 }}>
-						<legend className="ff-label" style={{ marginBottom: 6 }}>
-							Choose a title (or type your own)
-						</legend>
-						<div className="ff-row">
-							{draft.titles?.map((t) => (
-								<button
-									key={t}
-									type="button"
-									className={`ff-btn ff-btn-sm ${selectedTitle === t ? "ff-btn-primary" : "ff-btn-secondary"}`}
-									onClick={() => setSelectedTitle(t)}
-									aria-pressed={selectedTitle === t}
-								>
-									{t}
-								</button>
-							))}
-						</div>
-						<input
-							className="ff-input"
-							style={{ marginTop: 8 }}
-							value={selectedTitle}
-							onChange={(e) => setSelectedTitle(e.target.value)}
-							aria-label="Movie title"
-						/>
-					</fieldset>
+					{untitled && keptTitle && (
+						<p className="ws-idea-title">
+							Title: <strong>{keptTitle}</strong>
+						</p>
+					)}
 					<label className="ff-field">
-						<span className="ff-label">Logline</span>
-						<textarea className="ff-textarea" rows={2} value={draft.logline} onChange={(e) => update({ logline: e.target.value })} />
+						<span className="ws-doc-label">In one sentence</span>
+						<AutoTextarea className="ws-doc-input" minRows={1} value={draft.logline} onChange={(e) => update({ logline: e.target.value })} />
 					</label>
 					<label className="ff-field">
-						<span className="ff-label">Short concept</span>
-						<textarea className="ff-textarea" rows={3} value={draft.coreConcept} onChange={(e) => update({ coreConcept: e.target.value })} />
+						<span className="ws-doc-label">The concept</span>
+						<AutoTextarea className="ws-doc-input" minRows={2} value={draft.coreConcept} onChange={(e) => update({ coreConcept: e.target.value })} />
 					</label>
-					<label className="ff-field">
-						<span className="ff-label">Main storyline direction</span>
-						<textarea
-							className="ff-textarea"
-							rows={3}
+					<details className="ws-idea-more">
+						<summary>Where the story goes</summary>
+						<AutoTextarea
+							className="ws-doc-input"
+							minRows={2}
 							value={draft.storylineDirection}
 							onChange={(e) => update({ storylineDirection: e.target.value })}
+							aria-label="Where the story goes"
 						/>
-					</label>
+					</details>
 				</AIReviewPanel>
 			)}
 
@@ -260,7 +255,7 @@ export function IdeaStep({ movie, reload, patchMovie, autoDevelop }: IdeaStepPro
 				onConfirm={proposal.confirmAccept}
 				onCancel={proposal.cancelConfirmation}
 			>
-				{proposal.confirmation?.message} The title, logline and concept will be replaced. Your story, characters,
+				{proposal.confirmation?.message} The logline and concept will be replaced. Your story, characters,
 				outline and screenplay are not changed.
 			</ConfirmDialog>
 		</div>

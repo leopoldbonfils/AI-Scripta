@@ -75,7 +75,8 @@ export class AIService {
 
 	/** Scripta AI chat during new-movie setup, about the unsaved form. Nothing is created. */
 	public askAssistantDraft(draft: AssistantDraft, messages: AssistantChatInput["messages"]): Promise<AssistantChatReply> {
-		return api.post<AssistantChatReply>(API_ENDPOINTS.AI.ASSISTANT_DRAFT, { draft, messages }, { timeoutMs: 90_000 });
+		const { language, ...form } = draft;
+		return api.post<AssistantChatReply>(API_ENDPOINTS.AI.ASSISTANT_DRAFT, { draft: form, messages, ...(language ? { language } : {}) }, { timeoutMs: 90_000 });
 	}
 
 	/** Unreviewed proposals for a movie (e.g. scenes drafted by "Write entire screenplay"). */

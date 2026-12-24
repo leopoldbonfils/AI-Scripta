@@ -213,6 +213,8 @@ export interface AssistantDraft {
 	genre?: string;
 	tone?: string;
 	idea?: string;
+	/** Writing language chosen in the setup form: "auto" or a language code. */
+	language?: string;
 }
 
 export interface AssistantChatReply {

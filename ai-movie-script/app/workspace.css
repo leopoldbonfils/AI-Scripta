@@ -147,7 +147,7 @@ body.ws-resizing { cursor: col-resize; user-select: none; }
 .ai-row { display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; }
 .ai-row-user { background: #f4f4f5; }
 .ai-row.is-failed .ai-text { color: #b91c1c; }
-.ai-orb { width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0; background: radial-gradient(circle at 35% 30%, #e0f2fe 0%, #38bdf8 28%, #2563eb 62%, #1e3a8a 100%); box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35); }
+.ai-orb { width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0; background: #18181b url("/images/scripta-ai.png") center / cover no-repeat; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
 .ai-user-avatar { flex-shrink: 0; border-radius: 8px !important; }
 .ai-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
 .ai-text { flex: 1; min-width: 0; font-size: 15px; line-height: 1.6; color: #27272a; white-space: pre-wrap; overflow-wrap: anywhere; padding-top: 2px; }
@@ -231,14 +231,9 @@ h1.setup-title { font-size: 25px; line-height: 1.2; font-weight: 800; letter-spa
 .setup-block-title svg { color: var(--ws-indigo); }
 .setup-cast { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
 .setup-cast li { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 10px; border-radius: 10px; background: var(--ws-softer); }
-.setup-cast li strong, .setup-pick strong { display: block; font-size: 13.5px; }
+.setup-cast li strong { display: block; font-size: 13.5px; }
 .setup-cast li .ff-small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .setup-cast-avatar { width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; color: #ffffff; background: linear-gradient(135deg, #6366f1, #8b5cf6); flex-shrink: 0; }
-.setup-pick { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; }
-.setup-pick label { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--ws-line); border-radius: 10px; cursor: pointer; }
-.setup-pick label:hover { border-color: #a5b4fc; }
-.setup-pick label.is-disabled { opacity: 0.55; cursor: not-allowed; }
-.setup-pick input { margin-top: 3px; accent-color: var(--ws-indigo); }
 .setup-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
 .setup-summary div { padding: 10px 12px; border-radius: 10px; background: var(--ws-softer); }
 .setup-summary div:last-child { grid-column: 1 / -1; }
@@ -260,3 +255,19 @@ h1.setup-title { font-size: 25px; line-height: 1.2; font-weight: 800; letter-spa
 	.setup-progress li { justify-content: center; }
 	.setup-summary { grid-template-columns: 1fr; }
 }
+
+/* Sidebar brand logo */
+.sidebar .brand-icon-wrapper { filter: none; }
+.brand-logo { display: block; width: 40px; height: 40px; border-radius: 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08); }
+@media (max-width: 720px) { .brand-logo { width: 32px; height: 32px; border-radius: 8px; } }
+
+/* Landing page brand logo (replaces the amber clapperboard badge) */
+.landing-brand-badge { background: #18181b; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); overflow: hidden; }
+.landing-brand-logo { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* Idea stage: the simplified "Developed idea" suggestion */
+.ws-idea-title { margin: 0; font-size: 14px; color: #52525b; }
+.ws-idea-title strong { color: #18181b; }
+.ws-idea-more summary { cursor: pointer; font-size: 13px; font-weight: 600; color: #52525b; padding: 4px 0; }
+.ws-idea-more summary:hover { color: #18181b; }
+.ws-idea-more[open] summary { margin-bottom: 6px; }

@@ -9,7 +9,7 @@ import { movieStore } from "../../store/movieStore";
 import { readDraft, useDraft, writeDraft } from "../../lib/drafts";
 import { markNewMovieWorkspace } from "../../lib/newMovieNav";
 import { useMovie } from "../../hooks/useMovie";
-import { GENRES, TONES } from "../../lib/workflowOptions";
+import { DEFAULT_WRITING_LANGUAGE, GENRES, TONES, WRITING_LANGUAGES } from "../../lib/workflowOptions";
 import { Movie, UpdateMovieInput } from "../../types/movie";
 import { SetupCharacters } from "../../components/setup/SetupCharacters";
 import { AssistantPanel, assistantHistoryKey } from "../../components/ai/AssistantPanel";
@@ -22,8 +22,9 @@ const STEPS: Array<{ id: SetupStep; label: string }> = [
 	{ id: "start", label: "Start writing" },
 ];
 
-type InfoForm = { title: string; idea: string; genre: string; tone: string };
-const EMPTY_INFO: InfoForm = { title: "", idea: "", genre: "Drama", tone: "Suspenseful" };
+/** The idea itself is written later, on the workspace's Idea stage. */
+type InfoForm = { title: string; genre: string; tone: string; language?: string };
+const EMPTY_INFO: InfoForm = { title: "", genre: "Drama", tone: "Suspenseful", language: DEFAULT_WRITING_LANGUAGE };
 
 function SetupProgress({ current }: { current: SetupStep }) {
 	const index = STEPS.findIndex((s) => s.id === current);
@@ -60,9 +61,9 @@ function Pills({ options, value, onChange, disabled }: { options: string[]; valu
 
 /** Step 1: create the movie, or update it when the writer comes back to this step. */
 function InfoStep({ movie, onDone }: { movie: Movie | null; onDone: (movie: Movie) => void }) {
-	// Remembered until the movie is created, so leaving this page does not lose the idea.
+	// Remembered until the movie is created, so leaving this page does not lose what was typed.
 	const [draft, setDraft] = useDraft<InfoForm>(movie ? `setup:${movie.id}` : "new-movie");
-	const form: InfoForm = draft ?? (movie ? { title: movie.title, idea: movie.originalIdea ?? "", genre: movie.genre ?? "", tone: movie.tone ?? "" } : EMPTY_INFO);
+	const form: InfoForm = draft ?? (movie ? { title: movie.title, genre: movie.genre ?? "", tone: movie.tone ?? "", language: movie.language || DEFAULT_WRITING_LANGUAGE } : EMPTY_INFO);
 	const set = (patch: Partial<InfoForm>) => setDraft({ ...form, ...patch });
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -76,22 +77,22 @@ function InfoStep({ movie, onDone }: { movie: Movie | null; onDone: (movie: Movi
 			if (movie) {
 				const changes: UpdateMovieInput = {};
 				if ((form.title.trim() || movie.title) !== movie.title) changes.title = form.title.trim();
-				if (form.idea.trim() !== (movie.originalIdea ?? "")) changes.originalIdea = form.idea.trim();
 				if (form.genre !== (movie.genre ?? "")) changes.genre = form.genre;
 				if (form.tone !== (movie.tone ?? "")) changes.tone = form.tone;
+				if (form.language && form.language !== movie.language) changes.language = form.language;
 				// Only what changed, with the values it replaces, so an edit made elsewhere is never undone.
-				const known: Record<string, string | null> = { title: movie.title, originalIdea: movie.originalIdea, genre: movie.genre, tone: movie.tone };
+				const known: Record<string, string | null> = { title: movie.title, genre: movie.genre, tone: movie.tone, language: movie.language };
 				const base = Object.fromEntries(Object.keys(changes).map((k) => [k, known[k] ?? null]));
 				saved = Object.keys(changes).length ? await movieService.updateMovie(movie.id, { ...changes, base }) : movie;
 			} else {
 				saved = await movieService.createMovie({
 					title: form.title.trim() || "Untitled Movie",
-					originalIdea: form.idea.trim() || undefined,
 					genre: form.genre || undefined,
 					tone: form.tone || undefined,
-					language: "en",
+					language: form.language || DEFAULT_WRITING_LANGUAGE,
 				});
 				movieStore.addMovie(saved);
+				markNewMovieWorkspace(saved.id);
 				// Keep the conversation with Scripta AI: it continues on the movie's Idea stage.
 				const chat = readDraft(assistantHistoryKey(null, "idea"));
 				if (chat) {
@@ -139,17 +140,20 @@ function InfoStep({ movie, onDone }: { movie: Movie | null; onDone: (movie: Movi
 			</div>
 			<label className="ff-field">
 				<span className="ws-field-label">
-					What&apos;s your movie idea? <span className="ff-muted" style={{ fontWeight: 400 }}>(you can also write it later)</span>
+					Writing language <span className="ff-muted" style={{ fontWeight: 400 }}>(Scripta AI writes and answers in it)</span>
 				</span>
-				<textarea
-					className="ff-textarea"
-					rows={3}
-					value={form.idea}
-					onChange={(e) => set({ idea: e.target.value })}
-					placeholder="Example: A lone radio astronomer intercepts a transmission that predicts events moments before they happen…"
-					maxLength={4000}
+				<select
+					className="ff-select"
+					value={form.language || DEFAULT_WRITING_LANGUAGE}
+					onChange={(e) => set({ language: e.target.value })}
 					disabled={busy}
-				/>
+				>
+					{WRITING_LANGUAGES.map((l) => (
+						<option key={l.value} value={l.value}>
+							{l.label}
+						</option>
+					))}
+				</select>
 			</label>
 			<div className="setup-actions">
 				<span />
@@ -182,7 +186,7 @@ function CreateMovieFlow() {
 			<div className="setup-ai">
 				<AssistantPanel
 					movie={movie}
-					draft={{ title: unsaved.title, genre: unsaved.genre, tone: unsaved.tone, idea: unsaved.idea }}
+					draft={{ title: unsaved.title, genre: unsaved.genre, tone: unsaved.tone, language: unsaved.language }}
 					stage={step === "characters" ? "characters" : "idea"}
 				/>
 			</div>
@@ -224,7 +228,7 @@ function CreateMovieFlow() {
 									<FiArrowLeft /> Back
 								</button>
 								<button type="button" className="ff-btn ff-btn-primary" onClick={() => go("start")}>
-									{(movie.characters?.length ?? 0) > 0 ? "Continue" : "Skip for now"} <FiArrowRight />
+									Save and continue <FiArrowRight />
 								</button>
 							</div>
 						</>
@@ -243,10 +247,12 @@ function CreateMovieFlow() {
 									<dt>Characters</dt>
 									<dd>{movie.characters?.length ? movie.characters.map((c) => c.name).join(", ") : "None yet"}</dd>
 								</div>
-								<div>
-									<dt>Idea</dt>
-									<dd>{movie.originalIdea?.trim() || "Not written yet"}</dd>
-								</div>
+								{movie.originalIdea?.trim() && (
+									<div>
+										<dt>Idea</dt>
+										<dd>{movie.originalIdea.trim()}</dd>
+									</div>
+								)}
 							</dl>
 							<div className="setup-actions">
 								<button type="button" className="ff-btn ff-btn-secondary" onClick={() => go("characters")}>

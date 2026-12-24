@@ -8,6 +8,7 @@ import { Movie, UpdateMovieInput, WorkflowStep } from "../../types/movie";
 import { Modal } from "../ui/Modal";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Notice } from "../ui/Notice";
+import { clearNewMovieWorkspace } from "../../lib/newMovieNav";
 
 export const WORKFLOW_STEPS: Array<{ id: WorkflowStep; label: string }> = [
 	{ id: "idea", label: "Idea" },
@@ -194,7 +195,7 @@ export function MovieToolbar({ movie, activeStep, onUpdate, onDelete, chatOpen, 
 							<button type="button" role="menuitem" className="wt-pop-item" onClick={openEdit}>
 								<FiEdit3 /> Edit details
 							</button>
-							<Link href="/movies" role="menuitem" className="wt-pop-item">
+							<Link href="/movies" role="menuitem" className="wt-pop-item" onClick={clearNewMovieWorkspace}>
 								<FiArrowLeft /> Back to My Movies
 							</Link>
 							<button

@@ -1,10 +1,9 @@
 import Link from "next/link";
 import Image from "next/image";
-import { FaClapperboard } from "react-icons/fa6";
 import { FiEdit3, FiGitBranch, FiFileText, FiDownload, FiArrowRight } from "react-icons/fi";
 
-function ClapperIcon() {
-	return <FaClapperboard size={20} color="#111827" />;
+function BrandLogo({ size }: { size: number }) {
+	return <Image src="/images/scripta-ai.png" alt="" width={size} height={size} className="landing-brand-logo" />;
 }
 
 function PenIcon() {
@@ -54,7 +53,7 @@ export default function HomePage() {
 				<div className="landing-header-inner">
 					<Link href="/" className="landing-brand">
 						<div className="landing-brand-badge">
-							<ClapperIcon />
+							<BrandLogo size={36} />
 						</div>
 						<span className="landing-brand-text">
 							Scripta
@@ -175,7 +174,7 @@ export default function HomePage() {
 				<div className="landing-footer-inner">
 					<div className="landing-footer-brand">
 						<div className="landing-brand-badge small">
-							<ClapperIcon />
+							<BrandLogo size={24} />
 						</div>
 						<span>Scripta</span>
 					</div>

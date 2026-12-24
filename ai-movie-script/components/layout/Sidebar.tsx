@@ -1,15 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { FiFilm, FiPlusCircle, FiUser, FiLogOut } from "react-icons/fi";
-import { FaClapperboard } from "react-icons/fa6";
 import { useAuth } from "../auth/AuthProvider";
 import { UserAvatar } from "./UserAvatar";
-import { clearNewMovieWorkspace, getNewMovieWorkspace } from "../../lib/newMovieNav";
-
-const noSubscribe = () => () => {};
+import { clearNewMovieWorkspace, useNewMovieWorkspace } from "../../lib/newMovieNav";
 
 /** The whole app has exactly three destinations. Movie writing happens inside a movie. */
 const navItems = [
@@ -21,15 +17,10 @@ const navItems = [
 export function Sidebar() {
 	const pathname = usePathname();
 	const { user, logout } = useAuth();
-	// The movie just set up via "New Movie"; null on the server so hydration matches.
-	const newMovieId = useSyncExternalStore(noSubscribe, getNewMovieWorkspace, () => null);
+	// A movie created through "New Movie" keeps "New Movie" highlighted in its workspace too.
+	const newMovieId = useNewMovieWorkspace();
 	const workspaceId = /^\/movies\/([^/]+)/.exec(pathname ?? "")?.[1] ?? null;
 	const inNewMovie = !!workspaceId && workspaceId === newMovieId;
-
-	// Going back to the movie list ends the "new movie" session.
-	useEffect(() => {
-		if (pathname === "/movies") clearNewMovieWorkspace();
-	}, [pathname]);
 
 	const displayName = user?.name || "";
 	const displayPlan = user?.subscriptionTier
@@ -40,7 +31,8 @@ export function Sidebar() {
 		<aside className="sidebar">
 			<Link className="brand" href="/movies">
 				<div className="brand-icon-wrapper">
-					<FaClapperboard size={26} color="#fbbf24" />
+					{/* eslint-disable-next-line @next/next/no-img-element -- small static logo */}
+					<img className="brand-logo" src="/images/scripta-ai.png" alt="" width={40} height={40} />
 				</div>
 				<span className="brand-title">
 					Scripta
@@ -57,6 +49,8 @@ export function Sidebar() {
 							className={`nav-item${active ? " active" : ""}`}
 							href={href}
 							key={href}
+							// Choosing "My Movies" ends the new-movie session.
+							onClick={href === "/movies" ? clearNewMovieWorkspace : undefined}
 							aria-current={active ? "page" : undefined}
 						>
 							<span className="nav-icon">
