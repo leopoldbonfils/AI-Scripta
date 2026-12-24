@@ -3,12 +3,11 @@
 import Link from "next/link";
 import { KeyboardEvent, PointerEvent, ReactNode, useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { useParams } from "next/navigation";
-import { FiArrowLeft, FiArrowRight } from "react-icons/fi";
 import { useMovie } from "../../hooks/useMovie";
 import { autosaveRegistry, flushAutosaves } from "../../lib/autosave";
 import { Movie, WorkflowStep } from "../../types/movie";
-import { MovieToolbar, WORKFLOW_STEPS } from "./MovieHeader";
-import { AssistantFocus, AssistantFocusContext } from "./WorkspaceContext";
+import { MovieToolbar } from "./MovieHeader";
+import { AssistantApplyContext, AssistantApplyTarget, AssistantFocus, AssistantFocusContext } from "./WorkspaceContext";
 import { AssistantPanel } from "../ai/AssistantPanel";
 import { Notice } from "../ui/Notice";
 
@@ -28,11 +27,11 @@ interface MovieWorkspaceProps {
 }
 
 /** The chat's width and whether it is shown, remembered in this browser. */
-const WIDTH_KEY = "scripta:assistant-width";
+const WIDTH_KEY = "scripta:assistant-width-v2";
 const COLLAPSED_KEY = "scripta:assistant-collapsed";
-const DEFAULT_WIDTH = 420;
-const MIN_WIDTH = 300;
-const MAX_WIDTH = 720;
+const DEFAULT_WIDTH = 340;
+const MIN_WIDTH = 260;
+const MAX_WIDTH = 640;
 /** Below this width the chat opens as a drawer over the editor. */
 const NARROW_SCREEN = 1100;
 
@@ -53,28 +52,6 @@ function remember(key: string, value: string) {
 	}
 }
 
-const countWords = (...texts: Array<string | null | undefined>) =>
-	texts.reduce((sum, t) => sum + ((t ?? "").trim() ? (t ?? "").trim().split(/\s+/).length : 0), 0);
-
-/** The status bar's figure for each stage, from the saved movie. */
-function stageStat(movie: Movie, step: WorkflowStep): string {
-	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-	switch (step) {
-		case "idea":
-			return plural(countWords(movie.originalIdea), "word");
-		case "story": {
-			const s = movie.story;
-			return plural(countWords(s?.logline, s?.synopsis, s?.beginning, s?.middle, s?.ending, s?.theme, s?.setting), "word");
-		}
-		case "characters":
-			return plural(movie.characters?.length ?? 0, "character");
-		case "outline":
-			return `${plural(movie.acts?.length ?? 0, "act")} · ${plural(movie.scenes?.length ?? 0, "scene")}`;
-		default:
-			return plural(countWords(...(movie.scenes ?? []).map((s) => s.content)), "word");
-	}
-}
-
 /**
  * Editor (left) and chat (right), each the full height of the window. The divider can be
  * dragged, or moved with the arrow keys; the chat can be hidden from the toolbar.
@@ -83,15 +60,15 @@ function WorkspaceSplit({
 	movie,
 	stage,
 	sceneId,
+	apply,
 	toolbar,
-	status,
 	children,
 }: {
 	movie: Movie;
 	stage: WorkflowStep;
 	sceneId?: string;
+	apply: AssistantApplyTarget | null;
 	toolbar: (chat: { open: boolean; toggle: () => void }) => ReactNode;
-	status: ReactNode;
 	children: ReactNode;
 }) {
 	// This component appears only after the movie has loaded in the browser, so reading storage here is safe.
@@ -155,7 +132,6 @@ function WorkspaceSplit({
 			<section className="ws-main" aria-label="Editor">
 				{toolbar({ open: !collapsed, toggle: () => setCollapsed(!collapsed) })}
 				<div className="ws-editor">{children}</div>
-				{status}
 			</section>
 
 			{!collapsed && (
@@ -177,7 +153,7 @@ function WorkspaceSplit({
 						onDoubleClick={() => resize(DEFAULT_WIDTH)}
 					/>
 					<div className="ws-ai">
-						<AssistantPanel movie={movie} stage={stage} sceneId={sceneId} onCollapse={() => setCollapsed(true)} />
+						<AssistantPanel movie={movie} stage={stage} sceneId={sceneId} apply={apply} onCollapse={() => setCollapsed(true)} />
 					</div>
 					<button type="button" className="ws-ai-backdrop" aria-label="Hide chat" onClick={() => setCollapsed(true)} />
 				</>
@@ -188,15 +164,16 @@ function WorkspaceSplit({
 
 /**
  * Shared shell for the six workflow steps: loads the movie, then shows the toolbar, the stage
- * editor as a document, the status bar, and Scripta AI chat on the right.
+ * editor as a document, and Scripta AI chat on the right.
  */
 export function MovieWorkspace({ step, title, intro, children }: MovieWorkspaceProps) {
 	const params = useParams();
 	const movieId = typeof params?.movieId === "string" ? params.movieId : "";
 	const { movie, isLoading, isNotFound, isUnauthorized, error, updateMovie, deleteMovie, reload, patchMovie } = useMovie(movieId);
-	const { unsaved, strandedError } = useSyncExternalStore(autosaveRegistry.subscribe, autosaveRegistry.getSnapshot, autosaveRegistry.getSnapshot);
+	const { strandedError } = useSyncExternalStore(autosaveRegistry.subscribe, autosaveRegistry.getSnapshot, autosaveRegistry.getSnapshot);
 	const [focus, setFocusState] = useState<AssistantFocus>({});
 	const setFocus = useCallback((next: AssistantFocus) => setFocusState((cur) => (cur.sceneId === next.sceneId ? cur : next)), []);
+	const [applyTarget, setApplyTarget] = useState<AssistantApplyTarget | null>(null);
 
 	if (isLoading && !movie) {
 		return (
@@ -220,42 +197,17 @@ export function MovieWorkspace({ step, title, intro, children }: MovieWorkspaceP
 		);
 	}
 
-	const index = WORKFLOW_STEPS.findIndex((s) => s.id === step);
-	const prev = WORKFLOW_STEPS[index - 1];
-	const next = WORKFLOW_STEPS[index + 1];
-
-	const status = (
-		<footer className="ws-status" aria-label="Status">
-			<span className={strandedError ? "ws-status-problem" : undefined} role="status">
-				{strandedError ? "Some changes are not saved yet" : unsaved > 0 ? "Saving…" : "Saved"}
-			</span>
-			<nav className="ws-status-nav" aria-label="Step navigation">
-				{prev && (
-					<Link href={`/movies/${movie.id}/${prev.id}`}>
-						<FiArrowLeft size={13} /> {prev.label}
-					</Link>
-				)}
-				{next && (
-					<Link href={`/movies/${movie.id}/${next.id}`} className="is-next">
-						Continue to {next.label} <FiArrowRight size={13} />
-					</Link>
-				)}
-			</nav>
-			<span>{stageStat(movie, step)}</span>
-		</footer>
-	);
-
 	return (
 		<AssistantFocusContext.Provider value={setFocus}>
+		<AssistantApplyContext.Provider value={setApplyTarget}>
 			<WorkspaceSplit
 				movie={movie}
 				stage={step}
 				sceneId={focus.sceneId}
-				status={status}
+				apply={applyTarget}
 				toolbar={(chat) => (
 					<MovieToolbar
 						movie={movie}
-						activeStep={step}
 						onUpdate={updateMovie}
 						onDelete={deleteMovie}
 						chatOpen={chat.open}
@@ -264,8 +216,6 @@ export function MovieWorkspace({ step, title, intro, children }: MovieWorkspaceP
 				)}
 			>
 				<div className={`ws-doc-page ws-stage-${step}`}>
-					{/* On the Idea stage the title is edited in place, as the document's heading. */}
-					{step !== "idea" && <h1 className="ws-doc-heading">{movie.title}</h1>}
 					{step !== "idea" && (
 						<p className="ws-doc-sub">
 							<strong>{title}</strong> · {intro}
@@ -299,6 +249,7 @@ export function MovieWorkspace({ step, title, intro, children }: MovieWorkspaceP
 					{children({ movie, reload, patchMovie })}
 				</div>
 			</WorkspaceSplit>
+		</AssistantApplyContext.Provider>
 		</AssistantFocusContext.Provider>
 	);
 }

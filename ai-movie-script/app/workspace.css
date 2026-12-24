@@ -16,6 +16,18 @@
 	--ws-radius: 14px;
 }
 
+/* Keep the app navigation compact beside the writing workspace. */
+.sidebar { width: 168px; }
+.app-main { margin-left: 168px; width: calc(100% - 168px); }
+@media (max-width: 1050px) {
+	.sidebar { width: 64px; }
+	.app-main { margin-left: 64px; width: calc(100% - 64px); }
+}
+@media (max-width: 720px) {
+	.sidebar { width: 100%; }
+	.app-main { margin-left: 0; width: 100%; }
+}
+
 /* ---------- Workspace frame: editor | chat, full height ---------- */
 
 .ws { display: grid; grid-template-columns: minmax(0, 1fr) 6px var(--ai-width, 420px); height: 100vh; background: #ffffff; color: var(--ws-text); }
@@ -32,44 +44,61 @@ body.ws-focus .app-main { margin-left: 0; width: 100%; padding-top: 0; }
 /* Toolbar */
 .wt-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 60px; padding: 0 16px; border-bottom: 1px solid #ececef; flex-shrink: 0; background: #ffffff; }
 .wt-left { display: flex; align-items: center; gap: 6px; }
-.wt-center { display: flex; align-items: center; gap: 4px; }
+.wt-center { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
 .wt-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.wt-title { max-width: min(36vw, 360px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: none; background: transparent; color: #18181b; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.wt-title:hover { color: #52525b; }
 .wt-icon { width: 36px; height: 36px; border-radius: 9px; border: none; background: transparent; color: #27272a; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .wt-icon:hover { background: #f4f4f5; }
 .wt-icon.is-on { color: #2563eb; }
-.wt-stage { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border: none; border-radius: 9px; background: transparent; font: inherit; font-size: 15px; font-weight: 500; color: #18181b; cursor: pointer; }
-.wt-stage:hover { background: #f4f4f5; }
-.wt-stage-num { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: #18181b; color: #ffffff; font-size: 11px; font-weight: 700; }
 .wt-export { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 10px; background: #18181b; color: #ffffff; font-size: 15px; font-weight: 600; }
 .wt-export:hover { background: #27272a; }
 .wt-menu { position: relative; }
 .wt-pop { position: absolute; z-index: 30; top: calc(100% + 6px); min-width: 250px; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; box-shadow: 0 16px 40px rgba(24, 24, 27, 0.12); padding: 6px; }
 .wt-pop-center { left: 50%; transform: translateX(-50%); }
-.wt-pop-head { padding: 8px 10px 6px; font-size: 12px; color: #71717a; }
 .wt-pop-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: none; background: none; border-radius: 8px; font: inherit; font-size: 14px; color: #18181b; cursor: pointer; text-align: left; }
 .wt-pop-item:hover { background: #f4f4f5; }
 .wt-pop-item.is-active { background: #eff6ff; color: #1d4ed8; font-weight: 600; }
 .wt-pop-item.is-danger { color: #dc2626; }
-.wt-dot { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 700; background: #f4f4f5; color: #52525b; flex-shrink: 0; }
-.wt-dot.is-done { background: #dcfce7; color: #15803d; }
-.wt-pop-item.is-active .wt-dot { background: #2563eb; color: #ffffff; }
-.wt-tag { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 6px; background: #eff6ff; color: #1d4ed8; }
-.wt-tag-done { background: #f0fdf4; color: #15803d; }
 
 /* The document */
 .ws-doc-page { max-width: 760px; margin: 0 auto; padding: 40px 48px 64px; }
 .ws-stage-screenplay, .ws-stage-characters, .ws-stage-outline { max-width: 980px; }
+.ws-doc-page.ws-stage-idea { display: flex; flex: 1; flex-direction: column; width: 100%; max-width: none; min-height: 100%; margin: 0; padding: 10px 0 0; }
+.ws-idea-layout { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.ws-stage-idea .ws-doc-meta-center { min-height: 28px; margin: 0 0 6px; }
+.ws-stage-idea .ws-inline-select { padding-top: 2px; padding-bottom: 2px; }
+.ws-idea-canvas { display: flex; flex: 1; align-items: stretch; gap: 10px; min-height: 680px; padding: 16px 10px; background: #f1f2f4; }
+.ws-idea-pages { position: sticky; top: 0; display: flex; flex: 0 0 120px; flex-direction: column; align-self: flex-start; height: min(680px, calc(100vh - 60px)); min-height: 0; overflow: visible; background: #ffffff; border: 1px solid #e4e4e7; }
+.ws-idea-pages-heading { display: flex; align-items: center; justify-content: space-between; padding: 11px 12px; border-bottom: 1px solid #ececef; color: #71717a; font-size: 11px; text-transform: uppercase; }
+.ws-idea-pages-heading strong { color: #3f3f46; font-size: 11px; }
+.ws-idea-pages-heading span { text-transform: none; }
+.ws-idea-page-list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; }
+.ws-idea-page-item { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; padding: 6px; border: none; border-radius: 8px; background: transparent; color: #52525b; cursor: pointer; }
+.ws-idea-page-item:hover { background: #f4f4f5; }
+.ws-idea-page-thumb { display: flex; width: 78px; aspect-ratio: 8.5 / 11; padding: 8px; overflow: hidden; border: 1px solid #e4e4e7; border-radius: 6px; background: #ffffff; box-shadow: 0 2px 5px rgba(24, 24, 27, 0.08); }
+.ws-idea-page-item.is-active .ws-idea-page-thumb { border: 2px solid #2563eb; padding: 7px; }
+.ws-idea-thumb-text { display: -webkit-box; overflow: hidden; width: 100%; color: #52525b; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; font-size: 5px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; -webkit-box-orient: vertical; -webkit-line-clamp: 13; }
+.ws-idea-page-number { padding: 1px 5px; border-radius: 4px; background: #f4f4f5; font-size: 10px; line-height: 1.2; }
+.ws-idea-page-item.is-active .ws-idea-page-number { background: #dbeafe; color: #1d4ed8; }
+.ws-idea-add-page { position: sticky; bottom: 0; z-index: 2; display: flex; flex: 0 0 36px; align-items: center; justify-content: center; gap: 6px; margin: 10px; border: 1px solid #d4d4d8; border-radius: 7px; background: #ffffff; color: #3f3f46; font: inherit; font-size: 12px; cursor: pointer; }
+.ws-idea-add-page:hover { border-color: #a1a1aa; background: #fafafa; }
+.ws-idea-paper { display: block; flex: 1; width: min(920px, 100%); max-width: 920px; min-width: 0; min-height: 680px; margin: 0 auto; padding: 56px 64px; background: #ffffff; box-shadow: 0 2px 12px rgba(24, 24, 27, 0.1); }
+.ws-idea-writing { min-height: 568px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; font-size: 15px; line-height: 1.75; }
 h1.ws-doc-heading, .ws-doc-heading { font-size: 30px; line-height: 1.25; font-weight: 600; letter-spacing: -0.015em; color: #18181b; margin: 0 0 6px; max-width: none; font-family: inherit; }
 .ws-doc-heading-input { width: 100%; border: none; outline: none; padding: 0; background: transparent; }
 .ws-doc-heading-input::placeholder { color: #a1a1aa; }
 .ws-doc-sub { margin: 0 0 26px; font-size: 13.5px; line-height: 1.55; color: #71717a; }
 .ws-doc-sub strong { color: #3f3f46; font-weight: 600; }
 .ws-doc-meta { display: flex; align-items: center; gap: 6px; color: #a1a1aa; margin: -8px 0 8px; }
+.ws-doc-save { margin-left: auto; display: inline-flex; align-items: center; }
+.ws-doc-heading-input.ws-doc-center { text-align: center; }
+.ws-doc-meta-center { justify-content: center; flex-wrap: wrap; }
+.ws-doc-meta-center .ws-doc-save { margin-left: 8px; }
 .ws-inline-select { border: none; background: transparent; font: inherit; font-size: 14px; color: #52525b; padding: 4px 2px; border-radius: 6px; cursor: pointer; }
 .ws-inline-select:hover, .ws-inline-select:focus { background: #f4f4f5; outline: none; }
 .ws-doc { background: transparent; }
 .ws-field-label { font-size: 14px; font-weight: 600; color: var(--ws-text); }
-.ws-field-foot { display: flex; justify-content: space-between; gap: 12px; }
 .ws-input-lg { padding: 12px 14px; font-size: 15.5px; border-radius: 11px; }
 .ws-writing { width: 100%; border: none; outline: none; padding: 0; background: transparent; font: inherit; font-size: 17px; line-height: 1.75; color: #27272a; min-height: 220px; }
 .ws-writing::placeholder { color: #a1a1aa; }
@@ -114,14 +143,6 @@ h1.ws-doc-heading, .ws-doc-heading { font-size: 30px; line-height: 1.25; font-we
 .ws-script-tool { border: none; background: transparent; color: #3f3f46; font: inherit; font-size: 13px; font-weight: 500; padding: 6px 10px; border-radius: 8px; cursor: pointer; }
 .ws-script-tool:hover { background: #f4f4f5; color: #18181b; }
 .ws-script-page { display: block; width: 100%; margin: 0; padding: 8px 0; border: none; background: transparent; color: #18181b; font-size: 15px; line-height: 1.7; min-height: 60vh; outline: none; }
-
-/* Status bar */
-.ws-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 42px; padding: 0 24px; border-top: 1px solid #ececef; color: #71717a; font-size: 13.5px; flex-shrink: 0; }
-.ws-status-problem { color: #b45309; font-weight: 600; }
-.ws-status-nav { display: flex; gap: 16px; }
-.ws-status-nav a { display: inline-flex; align-items: center; gap: 5px; color: #71717a; }
-.ws-status-nav a:hover { color: #18181b; }
-.ws-status-nav a.is-next { color: #18181b; font-weight: 600; }
 
 /* Divider */
 .ws-resizer { cursor: col-resize; position: relative; touch-action: none; outline: none; border-left: 1px solid #ececef; background: #ffffff; }
@@ -175,7 +196,6 @@ body.ws-resizing { cursor: col-resize; user-select: none; }
 .ai-input::placeholder { color: #a1a1aa; }
 .ai-send { width: 36px; height: 36px; border-radius: 10px; border: none; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; color: #ffffff; background: #18181b; cursor: pointer; }
 .ai-send:disabled { background: #d4d4d8; cursor: not-allowed; }
-.ai-hint { margin: 6px 2px 0; font-size: 11.5px; color: #a1a1aa; text-align: center; }
 
 /* ---------- Responsive ---------- */
 
@@ -196,11 +216,29 @@ body.ws-resizing { cursor: col-resize; user-select: none; }
 	.ws { height: calc(100vh - 62px); }
 	body.ws-focus .ws { height: 100vh; }
 	.wt-bar { padding: 0 8px; }
+	.wt-title { max-width: 32vw; font-size: 13px; }
 	.wt-export { padding: 0 10px; font-size: 13.5px; }
 	.ws-doc-page { padding: 20px 16px 40px; }
+	.ws-doc-page.ws-stage-idea { padding-top: 8px; }
+	.ws-idea-canvas { min-height: 560px; gap: 8px; padding: 12px 8px; }
+	.ws-idea-pages { flex-basis: 104px; height: min(560px, calc(100vh - 60px)); }
+	.ws-idea-page-list { padding: 6px 2px; }
+	.ws-idea-page-item { padding: 4px 2px; }
+	.ws-idea-page-thumb { width: 62px; }
+	.ws-idea-paper { min-height: 560px; padding: 36px 24px; }
+	.ws-idea-writing { min-height: 488px; }
 	h1.ws-doc-heading, .ws-doc-heading { font-size: 24px; }
-	.ws-status { padding: 0 12px; font-size: 12.5px; }
-	.ws-status-nav a:not(.is-next) { display: none; }
+}
+
+@media (max-width: 520px) {
+	.ws-idea-canvas { gap: 6px; padding: 8px 6px; }
+	.ws-idea-pages { flex-basis: 88px; }
+	.ws-idea-pages-heading { padding: 9px 6px; font-size: 10px; }
+	.ws-idea-page-list { padding: 4px 1px; }
+	.ws-idea-page-item { padding: 4px 1px; }
+	.ws-idea-page-thumb { width: 54px; }
+	.ws-idea-add-page { margin: 6px 3px; font-size: 10px; }
+	.ws-idea-paper { padding: 28px 14px; }
 }
 
 /* ---------- New movie setup ---------- */
@@ -265,9 +303,3 @@ h1.setup-title { font-size: 25px; line-height: 1.2; font-weight: 800; letter-spa
 .landing-brand-badge { background: #18181b; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); overflow: hidden; }
 .landing-brand-logo { display: block; width: 100%; height: 100%; object-fit: cover; }
 
-/* Idea stage: the simplified "Developed idea" suggestion */
-.ws-idea-title { margin: 0; font-size: 14px; color: #52525b; }
-.ws-idea-title strong { color: #18181b; }
-.ws-idea-more summary { cursor: pointer; font-size: 13px; font-weight: 600; color: #52525b; padding: 4px 0; }
-.ws-idea-more summary:hover { color: #18181b; }
-.ws-idea-more[open] summary { margin-bottom: 6px; }

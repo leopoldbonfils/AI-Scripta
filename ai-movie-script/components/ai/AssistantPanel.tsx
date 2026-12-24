@@ -1,12 +1,13 @@
 "use client";
 
 import { KeyboardEvent, useEffect, useRef, useState } from "react";
-import { FiCheck, FiChevronRight, FiCopy, FiRefreshCw, FiSend } from "react-icons/fi";
+import { FiArrowLeft, FiCheck, FiChevronRight, FiCopy, FiRefreshCw, FiSend } from "react-icons/fi";
 import { HiSparkles } from "react-icons/hi2";
 import { Movie, WorkflowStep } from "../../types/movie";
 import { AssistantDraft, AssistantMessage } from "../../types/ai";
 import { aiService } from "../../services/aiService";
 import { errorMessage } from "../../hooks/useProposal";
+import type { AssistantApplyTarget } from "../movie/WorkspaceContext";
 import { flushAutosaves } from "../../lib/autosave";
 import { useDraft } from "../../lib/drafts";
 import { AutoTextarea } from "../ui/AutoTextarea";
@@ -20,10 +21,10 @@ export const STAGE_ACTIONS: Record<WorkflowStep, { greeting: string; actions: Qu
 	idea: {
 		greeting: "How can I help with your movie idea?",
 		actions: [
-			{ label: "Improve this idea", prompt: "Improve my movie idea. Keep what works, and tell me what you changed and why." },
-			{ label: "Add more details", prompt: "Suggest details that would make my idea richer: the world, the hero, what they want and what stands in their way." },
+			{ label: "Develop into a movie concept", prompt: "Help me develop my idea into an interesting movie concept: the hero, what they want, what stands in their way and what is at stake. Start directly with the new version of my idea, ready to use as it is, with no introduction. Then add a line with only --- and, after it, briefly explain what you changed." },
+			{ label: "Improve this idea", prompt: "Improve my movie idea. Keep what works. Start directly with the new version of my idea, ready to use as it is, with no introduction. Then add a line with only --- and, after it, briefly explain what you changed." },
 			{ label: "Suggest a better title", prompt: "Suggest five strong titles for my movie, with one line on why each works." },
-			{ label: "Make it more exciting", prompt: "How can I make my idea more exciting? Suggest a stronger hook, higher stakes and a ticking clock." },
+			{ label: "Make it more exciting", prompt: "Make my idea more exciting with a stronger hook, higher stakes and a ticking clock. Start directly with the new version of my idea, ready to use as it is, with no introduction. Then add a line with only --- and, after it, briefly explain what you changed." },
 		],
 	},
 	story: {
@@ -96,6 +97,8 @@ interface AssistantPanelProps {
 	onCollapse?: () => void;
 	/** Overrides where the conversation is kept. */
 	historyKey?: string;
+	/** The open editor that can take an answer (for review there), e.g. the Idea editor. */
+	apply?: AssistantApplyTarget | null;
 }
 
 /** Where a conversation is kept for this tab. */
@@ -105,7 +108,7 @@ export const assistantHistoryKey = (movieId: string | null, stage: WorkflowStep)
  * Scripta AI: a chat about the current movie and stage. Answers are advice only; the writer
  * copies what they want. Writing into the movie always goes through the review flow in the editor.
  */
-export function AssistantPanel({ movie, draft, stage, sceneId, onCollapse, historyKey }: AssistantPanelProps) {
+export function AssistantPanel({ movie, draft, stage, sceneId, onCollapse, historyKey, apply }: AssistantPanelProps) {
 	// One conversation per movie and stage, kept for this tab and cleared at sign-out.
 	const [stored, setMessages] = useDraft<AssistantMessage[]>(historyKey ?? assistantHistoryKey(movie?.id ?? null, stage));
 	const messages = stored ?? [];
@@ -225,9 +228,16 @@ export function AssistantPanel({ movie, draft, stage, sceneId, onCollapse, histo
 											</button>
 										)
 									) : (
-										<button type="button" className="ai-link-btn" onClick={() => void copy(i, m.content)}>
-											{copied === i ? <FiCheck size={13} /> : <FiCopy size={13} />} {copied === i ? "Copied" : "Copy"}
-										</button>
+										<>
+											{apply && (
+												<button type="button" className="ai-link-btn" onClick={() => apply.receive(m.content)} title="Review it in the editor before anything changes">
+													<FiArrowLeft size={13} /> {apply.label}
+												</button>
+											)}
+											<button type="button" className="ai-link-btn" onClick={() => void copy(i, m.content)}>
+												{copied === i ? <FiCheck size={13} /> : <FiCopy size={13} />} {copied === i ? "Copied" : "Copy"}
+											</button>
+										</>
 									)}
 								</div>
 							</div>
@@ -280,7 +290,6 @@ export function AssistantPanel({ movie, draft, stage, sceneId, onCollapse, histo
 						<FiSend size={16} />
 					</button>
 				</div>
-				<p className="ai-hint">Suggestions only. Scripta AI never changes your writing.</p>
 			</form>
 		</aside>
 	);

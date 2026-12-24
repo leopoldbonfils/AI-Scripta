@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FiArrowLeft, FiCheck, FiChevronDown, FiEdit3, FiExternalLink, FiMessageSquare, FiMoreHorizontal, FiSidebar, FiTrash2 } from "react-icons/fi";
+import { FiArrowLeft, FiEdit3, FiExternalLink, FiMessageSquare, FiMoreHorizontal, FiSidebar, FiTrash2 } from "react-icons/fi";
 import { Movie, UpdateMovieInput, WorkflowStep } from "../../types/movie";
 import { Modal } from "../ui/Modal";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
@@ -74,7 +74,6 @@ function useDismiss(open: boolean, close: () => void) {
 
 interface MovieToolbarProps {
 	movie: Movie;
-	activeStep: WorkflowStep;
 	onUpdate: (data: UpdateMovieInput) => Promise<unknown>;
 	onDelete: () => Promise<void>;
 	chatOpen: boolean;
@@ -82,15 +81,13 @@ interface MovieToolbarProps {
 }
 
 /**
- * The editor's toolbar: the six workflow stages (a dropdown showing done / current / next),
- * movie actions (edit details, delete, back to movies), Export, and the chat toggle.
+ * The editor's toolbar: movie actions (edit details, delete, back to movies), Export, and the
+ * chat toggle. Stages are reached from the status bar's Back / Continue links.
  */
-export function MovieToolbar({ movie, activeStep, onUpdate, onDelete, chatOpen, onToggleChat }: MovieToolbarProps) {
+export function MovieToolbar({ movie, onUpdate, onDelete, chatOpen, onToggleChat }: MovieToolbarProps) {
 	const router = useRouter();
 	const [focus, toggleFocus] = useFocusMode();
-	const [stagesOpen, setStagesOpen] = useState(false);
 	const [moreOpen, setMoreOpen] = useState(false);
-	const stagesRef = useDismiss(stagesOpen, () => setStagesOpen(false));
 	const moreRef = useDismiss(moreOpen, () => setMoreOpen(false));
 
 	const [isEditOpen, setIsEditOpen] = useState(false);
@@ -139,10 +136,6 @@ export function MovieToolbar({ movie, activeStep, onUpdate, onDelete, chatOpen, 
 		}
 	};
 
-	const nextStep = movie.workflow?.nextStep;
-	const index = WORKFLOW_STEPS.findIndex((s) => s.id === activeStep);
-	const doneCount = WORKFLOW_STEPS.filter((s) => isStepDone(movie, s.id)).length;
-
 	return (
 		<div className="wt-bar" role="toolbar" aria-label="Editor toolbar">
 			<div className="wt-left">
@@ -152,40 +145,9 @@ export function MovieToolbar({ movie, activeStep, onUpdate, onDelete, chatOpen, 
 			</div>
 
 			<div className="wt-center">
-				<div className="wt-menu" ref={stagesRef}>
-					<button type="button" className="wt-stage" onClick={() => setStagesOpen((o) => !o)} aria-haspopup="menu" aria-expanded={stagesOpen}>
-						<span className="wt-stage-num">{index + 1}</span>
-						{WORKFLOW_STEPS[index]?.label}
-						<FiChevronDown size={15} />
-					</button>
-					{stagesOpen && (
-						<div className="wt-pop wt-pop-center" role="menu" aria-label="Movie writing steps">
-							<div className="wt-pop-head">
-								{doneCount} of 5 stages done · {movie.progress ?? 0}% complete
-							</div>
-							{WORKFLOW_STEPS.map((s, i) => {
-								const done = isStepDone(movie, s.id);
-								const active = s.id === activeStep;
-								return (
-									<Link
-										key={s.id}
-										href={`/movies/${movie.id}/${s.id}`}
-										role="menuitem"
-										className={`wt-pop-item${active ? " is-active" : ""}`}
-										aria-current={active ? "step" : undefined}
-										onClick={() => setStagesOpen(false)}
-									>
-										<span className={`wt-dot${done ? " is-done" : ""}`}>{done ? <FiCheck size={11} strokeWidth={3} /> : i + 1}</span>
-										<span style={{ flex: 1 }}>{s.label}</span>
-										{s.id === nextStep && !done && <span className="wt-tag">Next</span>}
-										{done && <span className="wt-tag wt-tag-done">Done</span>}
-									</Link>
-								);
-							})}
-						</div>
-					)}
-				</div>
-
+				<button type="button" className="wt-title" onClick={openEdit} aria-label={`Edit movie title: ${movie.title}`}>
+					{movie.title || "Untitled movie"}
+				</button>
 				<div className="wt-menu" ref={moreRef}>
 					<button type="button" className="wt-icon" onClick={() => setMoreOpen((o) => !o)} aria-haspopup="menu" aria-expanded={moreOpen} aria-label="More actions" title="More actions">
 						<FiMoreHorizontal size={19} />

@@ -3,11 +3,11 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FiAlertCircle, FiArrowLeft, FiArrowRight, FiCheck, FiEdit3 } from "react-icons/fi";
-import { HiSparkles } from "react-icons/hi2";
 import { movieService } from "../../services/movieService";
 import { movieStore } from "../../store/movieStore";
 import { readDraft, useDraft, writeDraft } from "../../lib/drafts";
 import { markNewMovieWorkspace } from "../../lib/newMovieNav";
+import { formatIdeaPages } from "../../lib/ideaPages";
 import { useMovie } from "../../hooks/useMovie";
 import { DEFAULT_WRITING_LANGUAGE, GENRES, TONES, WRITING_LANGUAGES } from "../../lib/workflowOptions";
 import { Movie, UpdateMovieInput } from "../../types/movie";
@@ -176,7 +176,7 @@ function CreateMovieFlow() {
 
 	const go = (next: SetupStep, id = movieId) => router.replace(`/create?movie=${id}&step=${next}`);
 	const index = STEPS.findIndex((s) => s.id === step);
-	const hasIdea = (movie?.originalIdea ?? "").trim().length >= 3;
+	const formattedIdea = formatIdeaPages(movie?.originalIdea ?? "").trim();
 	// Before the movie exists, Scripta AI works from the unsaved form.
 	const [newMovie] = useDraft<InfoForm>("new-movie");
 	const unsaved = newMovie ?? EMPTY_INFO;
@@ -247,10 +247,10 @@ function CreateMovieFlow() {
 									<dt>Characters</dt>
 									<dd>{movie.characters?.length ? movie.characters.map((c) => c.name).join(", ") : "None yet"}</dd>
 								</div>
-								{movie.originalIdea?.trim() && (
+								{formattedIdea && (
 									<div>
 										<dt>Idea</dt>
-										<dd>{movie.originalIdea.trim()}</dd>
+										<dd>{formattedIdea}</dd>
 									</div>
 								)}
 							</dl>
@@ -259,14 +259,9 @@ function CreateMovieFlow() {
 									<FiArrowLeft /> Back
 								</button>
 								<div className="ff-row">
-									<button type="button" className="ff-btn ff-btn-secondary" onClick={() => { markNewMovieWorkspace(movie.id); router.push(`/movies/${movie.id}/idea`); }}>
+									<button type="button" className="ff-btn ff-btn-primary" onClick={() => { markNewMovieWorkspace(movie.id); router.push(`/movies/${movie.id}/idea`); }}>
 										<FiEdit3 /> Open workspace
 									</button>
-									{hasIdea && (
-										<button type="button" className="ff-btn ff-btn-primary" onClick={() => { markNewMovieWorkspace(movie.id); router.push(`/movies/${movie.id}/idea?develop=1`); }}>
-											<HiSparkles /> Open and develop my idea with AI
-										</button>
-									)}
 								</div>
 							</div>
 						</div>
