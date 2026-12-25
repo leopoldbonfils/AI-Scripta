@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { FiFilm, FiPlusCircle, FiUser, FiLogOut } from "react-icons/fi";
 import { useAuth } from "../auth/AuthProvider";
 import { UserAvatar } from "./UserAvatar";
-import { clearNewMovieWorkspace, useNewMovieWorkspace } from "../../lib/newMovieNav";
+import { clearNewMovieWorkspace } from "../../lib/newMovieNav";
 
 /** The whole app has exactly three destinations. Movie writing happens inside a movie. */
 const navItems = [
@@ -17,10 +17,7 @@ const navItems = [
 export function Sidebar() {
 	const pathname = usePathname();
 	const { user, logout } = useAuth();
-	// A movie created through "New Movie" keeps "New Movie" highlighted in its workspace too.
-	const newMovieId = useNewMovieWorkspace();
-	const workspaceId = /^\/movies\/([^/]+)/.exec(pathname ?? "")?.[1] ?? null;
-	const inNewMovie = !!workspaceId && workspaceId === newMovieId;
+	const inMovieWorkspace = /^\/movies\/[^/]+(?:\/|$)/.test(pathname ?? "");
 
 	const displayName = user?.name || "";
 	const displayPlan = user?.subscriptionTier
@@ -41,7 +38,7 @@ export function Sidebar() {
 
 			<nav className="sidebar-nav" aria-label="Main navigation">
 				{navItems.map(({ label, href, icon: Icon }) => {
-					const active = inNewMovie
+					const active = inMovieWorkspace
 						? href === "/create"
 						: pathname === href || pathname.startsWith(`${href}/`);
 					return (

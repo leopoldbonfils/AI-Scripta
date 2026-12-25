@@ -20,7 +20,7 @@ export function WelcomeHeader({ totalCount = 0 }: WelcomeHeaderProps) {
 	return (
 		<div className="movies-welcome-header" style={{ marginBottom: "24px" }}>
 			<h1 className="movies-header-title">
-				{getGreeting()}, {firstName} <span className="movies-wave">👋</span>
+				{getGreeting()}, {firstName}
 			</h1>
 			<p className="movies-header-subtitle">
 				{totalCount > 0
